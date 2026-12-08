@@ -57,6 +57,9 @@ static func _chemins_a_prechauffer() -> PackedStringArray:
 				chemins.append(str(p["skel"]))
 			if p.has("atlas"):
 				chemins.append(str(p["atlas"]))
+	# Panneau MOD (livraison 01/12/2026) : le catalogue tire les 8 fiches, leurs
+	# icônes et les silhouettes 811×1250 — chargés à la première ouverture sinon.
+	chemins.append("res://data/mods/config_mods.tres")
 	return chemins
 
 func _ready() -> void:

@@ -11,7 +11,7 @@ script = ExtResource("1")
 ; « Tir de lame » (07/2026) est la compétence qui porte le GESTE À DISTANCE de
 ; l'export Spine (Attack_Shoot) : moins fort que la Frappe lourde, mais plus
 ; souvent disponible. Valeurs PROVISOIRES comme les deux autres, à calibrer.
-; « Attaque critique » (11/11/2026) : critique garanti, SEULE compétence exposée
-; en bouton d'action (`bouton_action`). Ajoutée EN FIN de liste : l'ordre des
+; « Attaque critique » (11/11/2026) : critique garanti, listée avec les autres
+; dans le sous-menu « Attaquer » (GIF 08/12/2026). Ajoutée EN FIN de liste : l'ordre des
 ; trois premières est utilisé par les tests.
 competences = [ExtResource("2"), ExtResource("3"), ExtResource("4"), ExtResource("5")]

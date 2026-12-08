@@ -96,8 +96,11 @@ static func creer(largeur_ref_px: float) -> CombatOmbrePortee:
 
 	return ombre
 
-func definir_actif(actif: bool) -> void:
+# `teinte` : couleur de l'anneau (GIF 08/12/2026 — cyan sous l'allié dont
+# c'est le tour, rouge sous l'ennemi), appliquée au calque additif.
+func definir_actif(actif: bool, teinte: Color = Color.WHITE) -> void:
 	if _anneau == null:
 		return
 	_actif = actif
 	_anneau.visible = actif
+	_anneau.modulate = teinte

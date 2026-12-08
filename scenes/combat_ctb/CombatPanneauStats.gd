@@ -1,51 +1,51 @@
 # ============================================================
-# CombatPanneauStats — panneau d'informations en bas d'écran de combat
-# (chantier UI_Concept2, 07/09/2026 ; REFONTE 11/2026, retour Rhend : « mieux
-# cadrer les informations, plus lisible, plus pertinent »).
+# CombatPanneauStats — panneau d'informations en bas d'écran de combat.
 #
-# Trois blocs séparés par un filet, lus du bord de l'écran vers le centre :
-#   1. IDENTITÉ — nom en grand, pastille de rang (niveau du héros / palier de
-#      rareté de l'ennemi, à sa couleur), BARRE de PV + valeur chiffrée ;
-#   2. STATS    — les quatre qui pèsent dans le moteur CTB : DMG (ATK), CRIT,
-#      PROT (réduction de la DEF), SPEED (VIT). Une stat modifiée par un bonus
-#      de run se colore (vert = bonus, rouge = malus) ;
-#   3. EFFETS   — garde et statuts actifs en pastilles (« ×stacks », durée
-#      restante), et les capacités du combattant quand il en porte.
-# Le panneau ENNEMI est le MIROIR du panneau allié : les deux identités sont
-# aux bords extérieurs de l'écran, les effets vers le centre.
-#
-# Ammo / DIST / DODGE (présents sur le mockup d'origine) ont été RETIRÉS : aucune
-# mécanique derrière dans ce moteur (ni portée, ni esquive, ni munitions) —
-# trois « — » permanents noyaient les valeurs réelles. À réintroduire le jour
-# où la mécanique existe.
+# REFONTE 08/12/2026 sur les GIF de Christophe (« Tour_Allier »,
+# « Tour_Ennemis », livraison « Nouveau UI plus beau ») — supersède la
+# refonte 11/2026 (blocs en miroir, pastilles). Quatre colonnes, lues de
+# gauche à droite dans les DEUX camps (plus de miroir), séparées par le filet
+# vertical pointillé de Christophe (Mod_Separator) :
+#   1. IDENTITÉ — « Nom / Niv. N / » (nom souligné), puis « PV : x / y » ;
+#   2. / Stats / — DMG, CRIT, PROT, SPEED sur deux colonnes ; une stat
+#      modifiée par un bonus de run se colore et prend la flèche ▲/▼ ;
+#   3. / MOD actif / (héros : MODs possédés, l'actif marqué ➤ et souligné)
+#      ou / Capacités / (ennemi : ses compétences) ;
+#   4. / Statut / — garde et statuts actifs (×stacks, durée restante).
+# Ammo / PREC du GIF : aucune mécanique derrière — absents tant qu'elle
+# n'existe pas. La barre de PV vit SOUS LES PIEDS (CarteCombattantCtb), pas
+# ici (le GIF n'affiche que « PV : x / y »).
 #
 # Générique par CAMP (`creer(camp_joueur)`) et par COMBATTANT
-# (`definir_combattant`). Quel combattant montrer = décision de CombatCtbUi
-# (allié actif ; ennemi survolé > inspecté > premier vivant), pas du widget.
+# (`definir_combattant`). Quel combattant montrer, et QUAND, est décidé par
+# CombatCtbUi (phase du tour), pas par le widget.
 # ============================================================
 class_name CombatPanneauStats
 extends PanelContainer
 
-const LARGEUR_MIN := 480.0
-# Hauteur FIXE : les deux panneaux restent alignés quel que soit leur contenu.
-const HAUTEUR := 64.0   # au-delà, le panneau mord les pieds du rang arrière-bas
-const MARGE_BORD_PX := 18      # côté bord d'écran
-const MARGE_CENTRE_PX := 34    # côté centre : l'arête du panneau y est biseautée
-const LARGEUR_IDENTITE := 236.0
-const DUREE_BARRE_S := 0.25    # glissement de la barre de PV à chaque coup
+# Cotes du GIF ramenées à 1280×720 : moitié d'écran, ~100 px de haut.
+const HAUTEUR := 100.0
+const MARGE_H_PX := 16
+const MARGE_V_PX := 8
+const LARGEUR_IDENTITE := 150.0
+const LARGEUR_COLONNE_MOD := 150.0
+const TAILLE_TITRE := 12
+const TAILLE_VALEUR := 14
+const TAILLE_NOM := 19
+const TAILLE_FLECHE := Vector2(10, 9)   # ▲/▼ (Arrow_3/4, 129×118)
+const TAILLE_ICONE_MOD := Vector2(14, 14)
 
 var camp_joueur := true
 var _cb: CtbCombattant = null
 var _palier := 0   # palier de rareté affiché (camp ennemi seulement)
 
 var _lbl_nom: Label
-var _chip_rang: PanelContainer
 var _lbl_rang: Label
-var _barre_pv: TextureProgressBar
 var _lbl_pv: Label
 var _valeurs: Dictionary = {}   # nom de stat → Label de valeur
-var _effets_box: HFlowContainer
-var _tween_pv: Tween = null
+var _fleches: Dictionary = {}   # nom de stat → TextureRect ▲/▼
+var _col3: VBoxContainer         # MODs (héros) ou capacités (ennemi)
+var _col4: VBoxContainer         # statuts
 
 static func creer(camp_joueur_: bool) -> CombatPanneauStats:
 	var p := CombatPanneauStats.new()
@@ -54,199 +54,227 @@ static func creer(camp_joueur_: bool) -> CombatPanneauStats:
 	return p
 
 func _accent() -> Color:
-	return UIColors.CYBER_ACCENT if camp_joueur else UIColors.COMBAT_ACCENT_ENNEMI
+	return CombatUiSkin.couleur_lien() if camp_joueur else UIColors.COMBAT_ACCENT_ENNEMI
+
+func _texte() -> Color:
+	return UIColors.CYBER_TEXTE if camp_joueur else UIColors.COMBAT_ACCENT_ENNEMI.lightened(0.45)
 
 func _construire() -> void:
-	custom_minimum_size = Vector2(LARGEUR_MIN, HAUTEUR)
+	custom_minimum_size = Vector2(0.0, HAUTEUR)
 	add_theme_stylebox_override("panel", CombatUiSkin.style_panneau_stats(camp_joueur))
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	# Filet de sécurité : le panneau est forcé à une largeur EXACTE par
-	# l'appelant (CombatCtbUi._repositionner_panel_stats) — si le contenu
-	# déborde malgré tout, on le tronque plutôt que de peindre hors du panneau.
-	clip_contents = true
+	clip_contents = true   # filet de sécurité : jamais de texte hors du cadre
 
 	var marge := MarginContainer.new()
 	marge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	marge.add_theme_constant_override("margin_top", 5)
-	marge.add_theme_constant_override("margin_bottom", 5)
-	marge.add_theme_constant_override("margin_left",
-			MARGE_BORD_PX if camp_joueur else MARGE_CENTRE_PX)
-	marge.add_theme_constant_override("margin_right",
-			MARGE_CENTRE_PX if camp_joueur else MARGE_BORD_PX)
+	marge.add_theme_constant_override("margin_left", MARGE_H_PX)
+	marge.add_theme_constant_override("margin_right", MARGE_H_PX)
+	marge.add_theme_constant_override("margin_top", MARGE_V_PX)
+	marge.add_theme_constant_override("margin_bottom", MARGE_V_PX)
 	add_child(marge)
 	var corps := HBoxContainer.new()
-	corps.add_theme_constant_override("separation", 16)
+	corps.add_theme_constant_override("separation", 12)
 	corps.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	marge.add_child(corps)
 
-	var blocs: Array[Control] = [_bloc_identite(), _filet(), _bloc_stats(), _filet(),
-			_bloc_effets()]
-	if not camp_joueur:
-		blocs.reverse()   # miroir : identité au bord DROIT de l'écran
-	for b in blocs:
-		corps.add_child(b)
+	corps.add_child(_colonne_identite())
+	corps.add_child(CombatPanneauStats.filet_vertical())
+	corps.add_child(_colonne_stats())
+	corps.add_child(CombatPanneauStats.filet_vertical())
+	_col3 = _colonne(Translations.T("ctb.mod.actif_titre") if camp_joueur
+			else Translations.T("ctb.stats.capacites_titre"), LARGEUR_COLONNE_MOD)
+	corps.add_child(_col3)
+	corps.add_child(CombatPanneauStats.filet_vertical())
+	_col4 = _colonne(Translations.T("ctb.stats.status_titre"), 0.0)
+	_col4.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	corps.add_child(_col4)
 
-# ── Bloc 1 : nom + rang, barre de PV + valeur ──
-func _bloc_identite() -> Control:
-	var col := VBoxContainer.new()
-	col.custom_minimum_size = Vector2(LARGEUR_IDENTITE, 0.0)
-	col.alignment = BoxContainer.ALIGNMENT_CENTER
-	col.add_theme_constant_override("separation", 3)
-	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-
-	var ligne := HBoxContainer.new()
-	ligne.add_theme_constant_override("separation", 10)
-	ligne.alignment = BoxContainer.ALIGNMENT_BEGIN if camp_joueur else BoxContainer.ALIGNMENT_END
-	ligne.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	col.add_child(ligne)
-	_lbl_nom = ExpeStyle.label_mono("", 18, Color.WHITE)
-	_chip_rang = PanelContainer.new()
-	_chip_rang.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_chip_rang.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_lbl_rang = ExpeStyle.label_mono("", 11, UIColors.CYBER_TEXTE)
-	var m := UIHelpers.margin_of(0)
-	m.add_theme_constant_override("margin_left", 6)
-	m.add_theme_constant_override("margin_right", 6)
-	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	m.add_child(_lbl_rang)
-	_chip_rang.add_child(m)
-	# Le nom reste du côté du bord d'écran, la pastille vers le centre.
-	for n: Control in ([_lbl_nom, _chip_rang] if camp_joueur else [_chip_rang, _lbl_nom]):
-		ligne.add_child(n)
-
-	var pv := HBoxContainer.new()
-	pv.add_theme_constant_override("separation", 10)
-	pv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	col.add_child(pv)
-	_barre_pv = CombatUiSkin.barre_pv(camp_joueur)
-	_barre_pv.custom_minimum_size = Vector2(0, 16)
-	_barre_pv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_barre_pv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_barre_pv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_lbl_pv = ExpeStyle.label_mono("", 14, UIColors.CYBER_TEXTE)
-	_lbl_pv.custom_minimum_size = Vector2(78, 0)
-	_lbl_pv.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if camp_joueur \
-			else HORIZONTAL_ALIGNMENT_LEFT
-	for n: Control in ([_barre_pv, _lbl_pv] if camp_joueur else [_lbl_pv, _barre_pv]):
-		pv.add_child(n)
-	return col
-
-# ── Bloc 2 : les quatre stats qui comptent, valeur en grand sous son libellé ──
-func _bloc_stats() -> Control:
-	var rangee := HBoxContainer.new()
-	rangee.add_theme_constant_override("separation", 18)
-	rangee.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for paire: Array in [["atk", "ctb.stats.dmg"], ["crit_chance", "ctb.stats.crit"],
-			["def", "ctb.stats.prot"], ["vit", "ctb.stats.speed"]]:
-		var col := VBoxContainer.new()
-		col.alignment = BoxContainer.ALIGNMENT_CENTER
-		col.add_theme_constant_override("separation", 0)
-		col.custom_minimum_size = Vector2(44, 0)
-		col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var titre := ExpeStyle.label_mono(Translations.T(paire[1]), 10, Color(_accent(), 0.85))
-		titre.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		col.add_child(titre)
-		var val := ExpeStyle.label_mono("", 19, UIColors.CYBER_TEXTE)
-		val.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		col.add_child(val)
-		_valeurs[paire[0]] = val
-		rangee.add_child(col)
-	return rangee
-
-# ── Bloc 3 : garde, statuts, capacités — en pastilles ──
-func _bloc_effets() -> Control:
-	var col := VBoxContainer.new()
-	col.alignment = BoxContainer.ALIGNMENT_CENTER
-	col.add_theme_constant_override("separation", 3)
-	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var titre := ExpeStyle.label_mono(Translations.T("ctb.stats.status_titre"), 10,
-			Color(_accent(), 0.85))
-	titre.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if camp_joueur \
-			else HORIZONTAL_ALIGNMENT_RIGHT
-	col.add_child(titre)
-	_effets_box = HFlowContainer.new()
-	_effets_box.alignment = FlowContainer.ALIGNMENT_BEGIN if camp_joueur \
-			else FlowContainer.ALIGNMENT_END
-	_effets_box.add_theme_constant_override("h_separation", 6)
-	_effets_box.add_theme_constant_override("v_separation", 4)
-	_effets_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	col.add_child(_effets_box)
-	return col
-
-# Filet vertical entre deux blocs (couleur du camp, discret).
-func _filet() -> Control:
-	var f := ColorRect.new()
-	f.color = Color(_accent(), 0.28)
-	f.custom_minimum_size = Vector2(1, 0)
+# Filet vertical pointillé (Mod_Separator) entre deux colonnes — partagé avec
+# la liste d'actions (CombatPanneauListe), même chrome.
+static func filet_vertical() -> Control:
+	var f := TextureRect.new()
+	f.texture = CombatUiSkin.MOD_SEPARATEUR
+	f.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	f.stretch_mode = TextureRect.STRETCH_SCALE
+	f.custom_minimum_size = Vector2(2, 0)
+	f.modulate = Color(1, 1, 1, 0.55)
 	f.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return f
 
-func _pastille(texte: String, couleur: Color) -> Control:
-	var p := PanelContainer.new()
-	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	p.add_theme_stylebox_override("panel", CombatUiSkin.style_pill(couleur))
-	var m := UIHelpers.margin_of(0)
-	m.add_theme_constant_override("margin_left", 6)
-	m.add_theme_constant_override("margin_right", 6)
-	m.add_theme_constant_override("margin_top", 1)
-	m.add_theme_constant_override("margin_bottom", 1)
-	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	m.add_child(ExpeStyle.label_mono(texte, 11, couleur.lightened(0.45)))
-	p.add_child(m)
-	return p
+func _titre(texte: String) -> Label:
+	var t := ExpeStyle.label_mono(texte, TAILLE_TITRE, Color(_accent(), 0.9))
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	return t
+
+func _colonne(titre: String, largeur: float) -> VBoxContainer:
+	var col := VBoxContainer.new()
+	col.custom_minimum_size = Vector2(largeur, 0.0)
+	col.add_theme_constant_override("separation", 3)
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(_titre(titre))
+	return col
+
+# ── Colonne 1 : « Nom / Niv. N / » souligné, puis les PV ──
+func _colonne_identite() -> Control:
+	var col := VBoxContainer.new()
+	col.custom_minimum_size = Vector2(LARGEUR_IDENTITE, 0.0)
+	col.add_theme_constant_override("separation", 6)
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ligne := HBoxContainer.new()
+	ligne.add_theme_constant_override("separation", 6)
+	ligne.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(ligne)
+	var bloc_nom := VBoxContainer.new()
+	bloc_nom.add_theme_constant_override("separation", 1)
+	bloc_nom.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ligne.add_child(bloc_nom)
+	_lbl_nom = ExpeStyle.label_mono("", TAILLE_NOM, _accent().lightened(0.15))
+	bloc_nom.add_child(_lbl_nom)
+	var souligne := ColorRect.new()
+	souligne.color = Color(_accent(), 0.7)
+	souligne.custom_minimum_size = Vector2(0, 2)
+	souligne.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bloc_nom.add_child(souligne)
+	_lbl_rang = ExpeStyle.label_mono("", TAILLE_TITRE, Color(_accent(), 0.85))
+	_lbl_rang.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	ligne.add_child(_lbl_rang)
+	_lbl_pv = ExpeStyle.label_mono("", TAILLE_VALEUR, _texte())
+	col.add_child(_lbl_pv)
+	return col
+
+# ── Colonne 2 : / Stats / sur deux colonnes ──
+func _colonne_stats() -> Control:
+	var col := _colonne(Translations.T("ctb.stats.titre"), 0.0)
+	var grille := GridContainer.new()
+	grille.columns = 2
+	grille.add_theme_constant_override("h_separation", 18)
+	grille.add_theme_constant_override("v_separation", 2)
+	grille.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(grille)
+	for paire: Array in [["atk", "ctb.stats.dmg"], ["crit_chance", "ctb.stats.crit"],
+			["def", "ctb.stats.prot"], ["vit", "ctb.stats.speed"]]:
+		var ligne := HBoxContainer.new()
+		ligne.add_theme_constant_override("separation", 4)
+		ligne.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ligne.add_child(ExpeStyle.label_mono(Translations.T(paire[1]) + " :",
+				TAILLE_VALEUR, _texte()))
+		var val := ExpeStyle.label_mono("", TAILLE_VALEUR, _texte())
+		ligne.add_child(val)
+		_valeurs[paire[0]] = val
+		# Flèche ▲/▼ de Christophe quand un bonus de run modifie la stat.
+		var fleche := TextureRect.new()
+		fleche.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		fleche.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		fleche.custom_minimum_size = TAILLE_FLECHE
+		fleche.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		fleche.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		fleche.visible = false
+		ligne.add_child(fleche)
+		_fleches[paire[0]] = fleche
+		grille.add_child(ligne)
+	return col
 
 # Lie le panneau à un combattant. `palier` = rareté à afficher pour un ennemi
 # (même palier que son sprite/portrait — l'appelant le fournit, le widget ne
 # le déduit pas). `null` vide le panneau (aucun combattant à montrer).
 func definir_combattant(cb: CtbCombattant, palier: int = 0) -> void:
-	var change := cb != _cb
 	_cb = cb
 	_palier = palier
-	rafraichir(not change)
+	rafraichir()
 
-# `animer` : la barre de PV GLISSE vers sa nouvelle valeur (même combattant qui
-# encaisse) au lieu de sauter — jamais quand le panneau change de combattant.
-func rafraichir(animer: bool = true) -> void:
+func combattant() -> CtbCombattant:
+	return _cb
+
+# `_animer` : conservé pour l'API (la barre de PV animée vit désormais sous
+# les pieds, CarteCombattantCtb).
+func rafraichir(_animer: bool = true) -> void:
 	if _cb == null:
 		return
-	# Rang — niveau : concept du HÉROS (ProgressionHeros). Un ennemi n'a pas de
-	# niveau, il a un PALIER de rareté, affiché à SA couleur.
-	var couleur_rang := _accent()
-	if _cb.est_joueur():
-		_lbl_rang.text = "%s %d" % [Translations.T("ctb.stats.niveau"), ProgressionHeros.niveau()]
-	else:
-		_lbl_rang.text = Translations.T("tier.%d" % _palier)
-		couleur_rang = UIColors.tier_color(_palier)
-	_lbl_rang.add_theme_color_override("font_color", couleur_rang.lightened(0.45))
-	_chip_rang.add_theme_stylebox_override("panel", CombatUiSkin.style_pill(couleur_rang))
 	_lbl_nom.text = CarteCombattantCtb.nom_ui(_cb.data)
-
+	# Rang — niveau du HÉROS (ProgressionHeros) ; un ennemi a un PALIER de
+	# rareté, affiché « Niv. palier+1 » à la couleur du palier.
+	if _cb.est_joueur():
+		_lbl_rang.text = "/ %s %d /" % [Translations.T("ctb.stats.niv"), ProgressionHeros.niveau()]
+	else:
+		_lbl_rang.text = "/ %s %d /" % [Translations.T("ctb.stats.niv"), _palier + 1]
+		_lbl_rang.add_theme_color_override("font_color", UIColors.tier_color(_palier).lightened(0.3))
 	var pv_max := maxf(_cb.stat_finale("pv_max"), 1.0)
 	var frac := clampf(_cb.pv / pv_max, 0.0, 1.0)
-	_lbl_pv.text = "%d / %d" % [int(roundf(_cb.pv)), int(roundf(pv_max))]
-	# Même échelle vert → rouge pour les deux camps : c'est un relevé de santé,
-	# il doit se lire pareil des deux côtés (et rester lisible sur fond rouge).
-	_lbl_pv.add_theme_color_override("font_color", UIColors.hero_hp(frac).lightened(0.25))
-	if _tween_pv != null and _tween_pv.is_valid():
-		_tween_pv.kill()
-	if animer and is_inside_tree() and not is_equal_approx(_barre_pv.value, frac):
-		_tween_pv = create_tween()
-		_tween_pv.tween_property(_barre_pv, "value", frac, DUREE_BARRE_S) \
-				.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	else:
-		_barre_pv.value = frac
+	_lbl_pv.text = "%s : %d / %d" % [Translations.T("ctb.stats.pv"),
+			int(roundf(_cb.pv)), int(roundf(pv_max))]
+	_lbl_pv.add_theme_color_override("font_color",
+			_texte() if frac > 0.3 else UIColors.hero_hp(frac).lightened(0.25))
 
 	_poser_stat("atk", str(int(roundf(_cb.stat_finale("atk")))))
-	_poser_stat("crit_chance", "%d%%" % int(roundf(_cb.stat_finale("crit_chance") * 100.0)))
-	_poser_stat("def", "%d%%" % int(roundf(Balance.def_reduction(_cb.stat_finale("def")) * 100.0)))
+	_poser_stat("crit_chance", "%d %%" % int(roundf(_cb.stat_finale("crit_chance") * 100.0)))
+	_poser_stat("def", "%d %%" % int(roundf(Balance.def_reduction(_cb.stat_finale("def")) * 100.0)))
 	_poser_stat("vit", str(int(roundf(_cb.stat_finale("vit")))))
 
-	UIHelpers.clear_children_now(_effets_box)
+	_remplir_col3()
+	_remplir_statuts()
+
+func _vider(col: VBoxContainer) -> void:
+	for i in range(col.get_child_count() - 1, 0, -1):   # garde le titre (enfant 0)
+		var n := col.get_child(i)
+		col.remove_child(n)
+		n.queue_free()
+
+func _ligne_vide(col: VBoxContainer) -> void:
+	var l := ExpeStyle.label_mono("—", TAILLE_VALEUR, Color(_texte(), 0.5))
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(l)
+
+# Héros : MODs possédés, l'actif marqué ➤ et souligné, icône à droite (GIF).
+# Ennemi : ses compétences (l'IA n'en joue aucune aujourd'hui — vitrine).
+func _remplir_col3() -> void:
+	_vider(_col3)
+	if camp_joueur:
+		var actif := CombatPanneauMod.mod_actif()
+		for mod: ModData in CombatPanneauMod.CONFIG.ordre:
+			if not CombatPanneauMod.CONFIG.possede(mod.id):
+				continue
+			var est_actif := mod == actif
+			var ligne := HBoxContainer.new()
+			ligne.add_theme_constant_override("separation", 5)
+			ligne.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var bloc := VBoxContainer.new()
+			bloc.add_theme_constant_override("separation", 0)
+			bloc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var nom := ExpeStyle.label_mono(("➤ " if est_actif else "   ")
+					+ Translations.resource_name(mod, mod.id), TAILLE_VALEUR,
+					_accent().lightened(0.25) if est_actif else Color(_texte(), 0.6))
+			bloc.add_child(nom)
+			if est_actif:
+				var s := ColorRect.new()
+				s.color = Color(_accent(), 0.7)
+				s.custom_minimum_size = Vector2(0, 1)
+				s.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				bloc.add_child(s)
+			ligne.add_child(bloc)
+			var ic := TextureRect.new()
+			ic.texture = mod.icone_allie
+			ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			ic.custom_minimum_size = TAILLE_ICONE_MOD
+			ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			ic.modulate.a = 1.0 if est_actif else 0.5
+			ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			ligne.add_child(ic)
+			_col3.add_child(ligne)
+	else:
+		for comp: CompetenceCtbData in _cb.data.competences:
+			_col3.add_child(ExpeStyle.label_mono(Translations.resource_name(comp, comp.id),
+					TAILLE_VALEUR, _texte()))
+	if _col3.get_child_count() == 1:
+		_ligne_vide(_col3)
+
+# Statuts regroupés : ×stacks, durée restante = max des stacks ; la garde
+# (Défendre) en tête.
+func _remplir_statuts() -> void:
+	_vider(_col4)
 	if _cb.en_defense:
-		_effets_box.add_child(_pastille(Translations.T("ctb.garde_pill"), UIColors.SHIELD))
-	# Statuts regroupés : ×stacks, durée restante = max des stacks (comme la
-	# pastille sous les pieds, CarteCombattantCtb).
+		_col4.add_child(ExpeStyle.label_mono(Translations.T("ctb.garde_statut"),
+				TAILLE_VALEUR, UIColors.SHIELD.lightened(0.3)))
 	var par_statut: Dictionary = {}   # id → {"statut", "n", "restant"}
 	for s: Dictionary in _cb.statuts:
 		var sd := s["statut"] as StatutCtbData
@@ -257,25 +285,24 @@ func rafraichir(animer: bool = true) -> void:
 	for id: String in par_statut:
 		var grp: Dictionary = par_statut[id]
 		var sd := grp["statut"] as StatutCtbData
-		_effets_box.add_child(_pastille("%s ×%d (%d)" % [
+		_col4.add_child(ExpeStyle.label_mono("%s ×%d (%d)" % [
 				Translations.resource_name(sd, sd.id), int(grp["n"]), int(grp["restant"])],
-				UIColors.POISON))
-	# Capacités portées (vitrine : l'IA n'en joue jamais) — seulement s'il y en a.
-	if not camp_joueur:
-		for comp: CompetenceCtbData in _cb.data.competences:
-			_effets_box.add_child(_pastille(Translations.resource_name(comp, comp.id),
-					UIColors.CYBER_ACCENT_2))
-	if _effets_box.get_child_count() == 0:
-		_effets_box.add_child(ExpeStyle.label_mono("—", 12, UIColors.CYBER_TEXTE_MUTED))
+				TAILLE_VALEUR, UIColors.POISON.lightened(0.35)))
+	if _col4.get_child_count() == 1:
+		_ligne_vide(_col4)
 
-# Valeur d'une stat, colorée quand un bonus % de run la modifie.
+# Valeur d'une stat, colorée + flèche quand un bonus % de run la modifie.
 func _poser_stat(nom: String, texte: String) -> void:
 	var lbl: Label = _valeurs[nom]
 	lbl.text = texte
 	var bonus := _cb.somme_bonus_pct(nom)
-	var couleur := UIColors.CYBER_TEXTE
+	var couleur := _texte()
 	if bonus > 0.0:
 		couleur = UIColors.CYBER_OK
 	elif bonus < 0.0:
 		couleur = UIColors.CYBER_DANGER
 	lbl.add_theme_color_override("font_color", couleur)
+	var fleche: TextureRect = _fleches[nom]
+	fleche.visible = bonus != 0.0
+	fleche.texture = CombatUiSkin.FLECHE_HAUSSE if bonus > 0.0 else CombatUiSkin.FLECHE_BAISSE
+	fleche.flip_v = bonus < 0.0   # Arrow_4 est livrée pointe en haut : ▼ = miroir

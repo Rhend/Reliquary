@@ -60,13 +60,14 @@ const MOTIFS_HORS_MESURE := ["Sword", "VFX"]
 # à `creer()`, pas cette constante directement (sauf pour l'étalon lui-même,
 # ou un appelant qui n'a pas d'entrée de registre — outils de mesure, tests).
 #
-# ⚠ PLACEHOLDER (09/2026) : 220 px en attendant que Christophe donne le vrai
-# chiffre. Acté avec Rhend : jusqu'en 08/2026, TOUT le monde rendait à la même
+# 260 px depuis le 08/12/2026 : RELEVÉ sur les GIF de combat de Christophe
+# (« Tour_Allier » — WorkBot ≈ 263 px de haut en 1280×720 ; avant : 220 px,
+# PLACEHOLDER de 09/2026 en attendant son chiffre). Acté avec Rhend : jusqu'en 08/2026, TOUT le monde rendait à la même
 # hauteur (276 px, ancienne HAUTEUR_CIBLE_PX) — abandonné, le chara design
 # demande des gabarits différents pour porter un message au joueur (WorkBot
 # petit et utilitaire, FlameBot imposant). Voir taille_relative_pct pour
 # pourquoi ça ne se déduit PAS des unités Spine brutes de chaque export.
-const HAUTEUR_ETALON_PX := 220.0
+const HAUTEUR_ETALON_PX := 260.0
 # Hauteur à laquelle `decalage_x_px` (recentrage de Relic) a été MESURÉ
 # (26/08/2026, ancienne HAUTEUR_CIBLE_PX) — une calibration figée dans le
 # temps, SANS RAPPORT avec l'étalon de taille courant : changer HAUTEUR_
@@ -98,13 +99,6 @@ const DUREE_FONDU := 0.12
 const IMPACT_FRAC := 0.3
 
 var _spine: Node = null   # SpineSprite — jamais typé (extension optionnelle)
-# Contour de survol (opt-in, voir `preparer_contour`) : le SpineSprite est alors
-# logé dans un CanvasGroup (transform identité — position_os & co. inchangés)
-# dont le matériau, posé seulement au survol, dessine le liseré.
-var _groupe_contour: CanvasGroup = null
-var _mat_contour: ShaderMaterial = null
-var _contour_px := 0.0    # épaisseur demandée (px de maquette) ; 0 = contour éteint
-const SHADER_CONTOUR := preload("res://scenes/combat_ctb/contour_survol.gdshader")
 var _mort := false        # Death jouée : plus aucune autre animation
 var _duree_mort := 0.0    # durée (s) de l'animation Death de l'export
 var _durees: Dictionary = {}   # nom d'animation → durée (s), lue de l'export
@@ -441,47 +435,6 @@ func porte_attachement(nom_slot: String, nom_attachement: String) -> bool:
 	if squelette == null:
 		return false
 	return squelette.call("get_attachment_by_slot_name", nom_slot, nom_attachement) != null
-
-# Loge le SpineSprite dans un CanvasGroup pour pouvoir lui poser un contour de
-# survol (`definir_contour`). Opt-in : seuls les ennemis du combat l'appellent.
-func preparer_contour() -> void:
-	if _spine == null or _groupe_contour != null:
-		return
-	_groupe_contour = CanvasGroup.new()
-	_groupe_contour.fit_margin = 8.0   # de la place pour le liseré hors silhouette
-	add_child(_groupe_contour)
-	(_spine as Node).reparent(_groupe_contour, false)
-	# L'épaisseur du liseré dépend de l'échelle à l'écran : la recalculer quand
-	# un ancêtre change d'échelle (zoom-duel), pas seulement à la pose.
-	set_notify_transform(true)
-
-func _notification(what: int) -> void:
-	if what == NOTIFICATION_TRANSFORM_CHANGED and _contour_px > 0.0:
-		_maj_epaisseur_contour()
-
-func _maj_epaisseur_contour() -> void:
-	if _mat_contour == null or not is_inside_tree():
-		return
-	var echelle := absf(get_global_transform_with_canvas().get_scale().x)
-	_mat_contour.set_shader_parameter("epaisseur", _contour_px * maxf(echelle, 0.01))
-
-# Allume/éteint le contour (`px` = épaisseur voulue À L'ÉCRAN, en pixels de
-# maquette ; convertie en pixels physiques par l'échelle courante du nœud —
-# stretch de fenêtre et zoom-duel compris). Sans `preparer_contour` : no-op.
-func definir_contour(on: bool, couleur: Color = Color.RED, px: float = 2.0) -> void:
-	if _groupe_contour == null:
-		return
-	if not on:
-		_contour_px = 0.0
-		_groupe_contour.material = null
-		return
-	if _mat_contour == null:
-		_mat_contour = ShaderMaterial.new()
-		_mat_contour.shader = SHADER_CONTOUR
-	_contour_px = px
-	_mat_contour.set_shader_parameter("couleur", couleur)
-	_maj_epaisseur_contour()
-	_groupe_contour.material = _mat_contour
 
 
 # Position d'un os nommé (voir OS_ANCRE_* ci-dessus), dans le repère du

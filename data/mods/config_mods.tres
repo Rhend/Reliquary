@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ModsConfigData" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/ModsConfigData.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/resources/ModData.gd" id="2"]
+[ext_resource type="Resource" path="res://data/mods/mod_annihilator.tres" id="3"]
+[ext_resource type="Resource" path="res://data/mods/mod_equilibrium.tres" id="4"]
+[ext_resource type="Resource" path="res://data/mods/mod_deadeye.tres" id="5"]
+[ext_resource type="Resource" path="res://data/mods/mod_rempart.tres" id="6"]
+[ext_resource type="Resource" path="res://data/mods/mod_medicore.tres" id="7"]
+[ext_resource type="Resource" path="res://data/mods/mod_glitcher.tres" id="8"]
+[ext_resource type="Resource" path="res://data/mods/mod_ghostrunner.tres" id="9"]
+[ext_resource type="Resource" path="res://data/mods/mod_nexus.tres" id="10"]
+
+[resource]
+script = ExtResource("1")
+ordre = Array[ExtResource("2")]([ExtResource("3"), ExtResource("4"), ExtResource("5"), ExtResource("6"), ExtResource("7"), ExtResource("8"), ExtResource("9"), ExtResource("10")])
+possedes = PackedStringArray("annihilator", "equilibrium", "deadeye")
+actif_defaut = "annihilator"

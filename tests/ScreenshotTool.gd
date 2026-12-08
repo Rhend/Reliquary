@@ -42,6 +42,7 @@ func _ready() -> void:
 		"holo_pins": await _shoot_holo_pins()
 		"showroom":  await _shoot_showroom()
 		"showroom_coup": await _shoot_showroom_coup()
+		"gif":       await _shoot_gif()
 		"portraits": await _shoot_portraits()
 		"compare_ennemis": await _shoot_compare_ennemis()
 		"factory":   await _shoot_factory()
@@ -813,6 +814,7 @@ func _shoot_showroom_coup() -> void:
 			garde += 1
 		await _capture("res://tests/_shot_coup_%d_boutons.png" % tour)
 		ui._sur_attaquer()
+		ui._liste.selectionner(0)   # l'attaque de base, dans le sous-menu « Attaquer »
 		ui._sur_cible_cliquee(ui._ennemis_vivants()[0])
 		var impact := (ui._sprites[ui._acteur_actif] as SpriteSpinePersonnage).delai_impact()
 		await get_tree().create_timer(impact * 0.6).timeout
@@ -821,6 +823,82 @@ func _shoot_showroom_coup() -> void:
 		await _capture("res://tests/_shot_coup_%d_apres_impact.png" % tour)
 		while ui._btn_attaquer.visible:
 			await get_tree().process_frame
+
+# ── Séquence des GIF de Christophe (« Tour_Allier », « Tour_Ennemis »,
+# « Modul », assets/ui/Concept/GIF/) rejouée dans la ShowRoom = le VRAI
+# combat : une capture par temps fort, à comparer image par image.
+func _attendre(cond: Callable, max_frames := 2400) -> void:
+	var n := 0
+	while not cond.call() and n < max_frames:
+		await get_tree().process_frame
+		n += 1
+
+func _shoot_gif() -> void:
+	var salle: ShowRoom = (load("res://scenes/showroom/ShowRoom.tscn") as PackedScene).instantiate()
+	_vp.add_child(salle)
+	await get_tree().process_frame
+	var ui: CombatCtbUi = salle._combat_ui
+	# 1. Bandeau « Tour : 1 » sur la scène nue (splash 1 s + fondu 0,45 s).
+	await get_tree().create_timer(1.85).timeout
+	await _capture("res://tests/_shot_gif_01_tour.png")
+	print("gif 01_tour : phase=", ui._phase, " acteur=", ui._acteur_actif.data.id if ui._acteur_actif != null else "-")
+	# 2. Tour du joueur : boutons, panneau héros, barres.
+	await _attendre(func() -> bool: return ui._btn_attaquer.visible)
+	await get_tree().create_timer(0.4).timeout
+	await _capture("res://tests/_shot_gif_02_commande.png")
+	print("gif 02_commande : phase=", ui._phase, " acteur=", ui._acteur_actif.data.id if ui._acteur_actif != null else "-")
+	# 3. Sous-menu « < / ATTAQUE / » : tout le monde dans l'ombre sauf l'acteur.
+	ui._sur_attaquer()
+	await get_tree().create_timer(0.35).timeout
+	await _capture("res://tests/_shot_gif_03_menu_attaque.png")
+	print("gif 03_menu_attaque : phase=", ui._phase, " acteur=", ui._acteur_actif.data.id if ui._acteur_actif != null else "-")
+	# 4. Survol d'un coup + d'une cible : cibles éclairées, chevrons, cyan.
+	var entrees: Array = ui._liste.entrees()
+	ui._sur_liste_survol(entrees[mini(entrees.size() - 1, 3)])
+	var ennemis: Array = ui._ennemis_vivants()
+	var cible: CtbCombattant = ennemis[mini(1, ennemis.size() - 1)]
+	ui._sur_zone_survol(cible, true)
+	await get_tree().create_timer(0.35).timeout
+	await _capture("res://tests/_shot_gif_04_ciblage.png")
+	print("gif 04_ciblage : phase=", ui._phase, " acteur=", ui._acteur_actif.data.id if ui._acteur_actif != null else "-")
+	# 5. Coup choisi : bandeau « / NOM / », acteur + cible seuls éclairés.
+	ui._liste.selectionner(0)
+	ui._sur_cible_cliquee(cible)
+	await get_tree().create_timer(0.35).timeout
+	await _capture("res://tests/_shot_gif_05_execution.png")
+	print("gif 05_execution : phase=", ui._phase, " acteur=", ui._acteur_actif.data.id if ui._acteur_actif != null else "-")
+	# 6. Cinématique du coup : bandes noires, fantômes rouges, aucun chrome.
+	await _attendre(func() -> bool: return ui._phase == CombatCtbUi.Phase.CINEMATIQUE)
+	await get_tree().create_timer(0.3).timeout
+	await _capture("res://tests/_shot_gif_06_cinematique.png")
+	print("gif 06_cinematique : phase=", ui._phase, " acteur=", ui._acteur_actif.data.id if ui._acteur_actif != null else "-")
+	# 7-9. Tour ennemi : il s'avance, désigne sa cible, sa cinématique.
+	# (Phase ENNEMI posée par `_marquer_actif` au début de son activation.)
+	await _attendre(func() -> bool: return ui._phase == CombatCtbUi.Phase.ENNEMI \
+			and ui._acteur_actif != null and not ui._acteur_actif.est_joueur())
+	print("gif: tour ennemi de ", ui._acteur_actif.data.id)
+	await get_tree().create_timer(0.3).timeout
+	await _capture("res://tests/_shot_gif_07_tour_ennemi.png")
+	print("gif 07_tour_ennemi : phase=", ui._phase, " acteur=", ui._acteur_actif.data.id if ui._acteur_actif != null else "-")
+	await _attendre(func() -> bool: return ui._phase == CombatCtbUi.Phase.EXECUTION)
+	await get_tree().create_timer(0.3).timeout
+	await _capture("res://tests/_shot_gif_08_ennemi_annonce.png")
+	print("gif 08_ennemi_annonce : phase=", ui._phase, " acteur=", ui._acteur_actif.data.id if ui._acteur_actif != null else "-")
+	await _attendre(func() -> bool: return ui._phase == CombatCtbUi.Phase.CINEMATIQUE)
+	await get_tree().create_timer(0.3).timeout
+	await _capture("res://tests/_shot_gif_09_ennemi_cinematique.png")
+	print("gif 09_ennemi_cinematique : phase=", ui._phase, " acteur=", ui._acteur_actif.data.id if ui._acteur_actif != null else "-")
+	# 10. Panneau MOD (style panneau Héros du QG), survol d'un autre MOD.
+	await _attendre(func() -> bool: return ui._btn_attaquer.visible)
+	await get_tree().create_timer(0.3).timeout
+	ui._sur_mod()
+	await get_tree().create_timer(0.5).timeout
+	await _capture("res://tests/_shot_gif_10_mod.png")
+	print("gif 10_mod : phase=", ui._phase, " acteur=", ui._acteur_actif.data.id if ui._acteur_actif != null else "-")
+	ui._panneau_mod._apercu(CombatPanneauMod.CONFIG.par_id("deadeye"))
+	await get_tree().create_timer(0.2).timeout
+	await _capture("res://tests/_shot_gif_11_mod_apercu.png")
+	print("gif 11_mod_apercu : phase=", ui._phase, " acteur=", ui._acteur_actif.data.id if ui._acteur_actif != null else "-")
 
 # ── Comparaison de taille : FlameBot et WorkBot sur une même ligne ──────────
 # Diagnostic demandé par Rhend (09/2026, chara design des tailles relatives) :
@@ -910,9 +988,9 @@ func _shoot_factory() -> void:
 	hote.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_vp.add_child(hote)
 	# SHOT_SOL_X (optionnel) : ancrage horizontal de test, sans toucher au
-	# code réel — CombatCtbUi.SOL_X_ADVERSE par défaut.
+	# code réel — 0,75 (ancien ancrage du camp adverse) par défaut.
 	var sol_x_env := OS.get_environment("SHOT_SOL_X")
-	var sol_x := CombatCtbUi.SOL_X_ADVERSE if sol_x_env == "" else float(sol_x_env)
+	var sol_x := 0.75 if sol_x_env == "" else float(sol_x_env)
 	var decor := CombatDecorFactory.construire(hote, CombatCtbUi.SOL_Y_FRAC, sol_x)
 	await get_tree().process_frame
 	for i in 4:
@@ -1005,7 +1083,7 @@ func _shoot_neons() -> void:
 	hote.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_vp.add_child(hote)
 	var decor := CombatDecorCity.construire(hote,
-			CombatCtbUi.SOL_Y_FRAC, CombatCtbUi.SOL_X_JOUEUR)
+			CombatCtbUi.SOL_Y_FRAC, 0.25)   # ancien ancrage du camp joueur (décor orphelin)
 	await get_tree().process_frame
 	# La zone de zoom est demandée au décor lui-même plutôt que codée en dur :
 	# elle suit donc le cadrage réel, y compris après une relivraison.
