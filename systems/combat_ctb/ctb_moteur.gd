@@ -101,6 +101,13 @@ var journal: PackedStringArray = []
 var termine := false
 var victoire_joueur := false
 var nb_activations := 0
+# TOUR (manche) — règle Rhend 08/12/2026 : le tour passe à +1 quand TOUS les
+# combattants encore en vie, alliés et ennemis, ont joué au moins une fois
+# depuis le début du tour. Un combattant rapide peut s'activer deux fois dans
+# le même tour (la CTB ne change pas) ; un mort ne bloque jamais le passage.
+# Purement descriptif : aucune règle de résolution ne le lit à ce jour.
+var tour := 1
+var _ont_joue_ce_tour: Dictionary = {}   # CtbCombattant → true
 
 var _actif: CtbCombattant = null     # combattant en cours d'activation (entre suivant/jouer)
 var _demarre := false
@@ -151,6 +158,7 @@ func activer_suivant() -> CtbCombattant:
 		return null
 	var c := _plus_basse_horloge()
 	nb_activations += 1
+	_ont_joue_ce_tour[c] = true
 	_log("► %s s'active (horloge %.1f)" % [c.nom_journal(), c.horloge])
 	evenement.emit({"type": "activation", "combattant": c})
 	# La garde (DEFENDRE) expire à l'OUVERTURE de l'activation du défenseur —
@@ -169,6 +177,7 @@ func activer_suivant() -> CtbCombattant:
 		return null
 	if not c.est_vivant():
 		# Mort au tick DÉBUT : activation consommée, ni action ni ticks FIN.
+		_verifier_fin_tour()
 		return null
 	_actif = c
 	return c
@@ -202,6 +211,23 @@ func jouer(action: Dictionary) -> void:
 	if c.est_vivant():
 		c.horloge += k_ctb / _vit_sure(c)
 		_log("    ⟳ %s réarme son horloge → %.1f" % [c.nom_journal(), c.horloge])
+	_verifier_fin_tour()
+
+# Clôt le tour si chaque combattant VIVANT a joué depuis son ouverture (voir
+# `tour`). Appelé à la FIN d'une activation (le dernier à jouer l'est encore
+# au tour N pendant son action) — y compris quand elle est consommée par une
+# mort au tick DÉBUT. Une mort en cours d'action qui retire le dernier
+# « pas encore joué » clôt aussi le tour, au même point de contrôle.
+func _verifier_fin_tour() -> void:
+	if termine:
+		return
+	for c in combattants:
+		if c.est_vivant() and not _ont_joue_ce_tour.has(c):
+			return
+	_ont_joue_ce_tour.clear()
+	tour += 1
+	_log("═ Tour %d" % tour)
+	evenement.emit({"type": "tour", "tour": tour})
 
 # Action par défaut (IA minimale / sandbox) : attaquer. Le camp JOUEUR en auto
 # vise la première cible vivante (focus) ; l'IA ADVERSE tire sa cible au

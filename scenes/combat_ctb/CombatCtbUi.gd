@@ -13,10 +13,10 @@
 # sprite Spine RÉEL de Christophe (SpriteSpinePersonnage : Idle en boucle,
 # Attack_CaC ou Attack_Shoot selon le GESTE de l'action ; retombe sur le
 # placeholder si le runtime spine-godot manque) ; les adversaires ont le leur
-# dès qu'ils sont au registre Spine (EnergyBoule en repli sinon). TOUTE attaque
-# (joueur comme ennemi, depuis le 11/11/2026) déclenche un ZOOM-DUEL façon
-# Darkest Dungeon : les deux personnages glissent au centre de l'écran face à
-# face, punch-in fort (crit = plus marqué), puis retour ; seule la
+# dès qu'ils sont au registre Spine (EnergyBoule en repli sinon). L'attaque du
+# JOUEUR déclenche un ZOOM-DUEL façon Darkest Dungeon : les deux personnages
+# glissent au centre de l'écran face à face, punch-in fort (crit = plus
+# marqué), puis retour — activations ennemies SANS effet de caméra ; seule la
 # scène zoome, le chrome UI reste fixe. Un TIR (compétence à distance) garde
 # le punch-in mais ne fait converger personne : il cadre le tireur et sa cible.
 # DA finale hors scope (Christophe).
@@ -55,43 +55,40 @@ const N_FILE := 6              # activations prédites affichées (proposition a
 # ou mécanique de Lieu à annoncer).
 const DUREE_SPLASH_S := 1.0
 const DUREE_FONDU_SPLASH_S := 0.45
+const DUREE_BANDEAU_TOUR_S := 0.7         # tenue du bandeau « Tour : N » (hors fondus)
+# Jauge Menace : AUCUNE mécanique derrière à cette date (Rhend 08/12/2026 —
+# « intègre-la sans qu'elle fonctionne ») ; valeurs affichées en attendant la
+# vraie courbe méta indexée sur la progression du joueur.
+const MENACE_PROVISOIRE_NIVEAU := 1
+const MENACE_PROVISOIRE_PROGRESSION := 0.5
+const DUREE_FONDU_BANDEAU_TOUR_S := 0.18
 
-# Boutons d'action en DEUX COLONNES encadrant le héros, reliées à son buste
-# par un trait (chantier UI_Concept2, 07/09/2026 — le mockup fait foi :
-# remplace l'ancien arc au-dessus de la tête). Indices pairs → colonne
-# GAUCHE, impairs → DROITE (5 boutons ⇒ 3 gauche/2 droite, comme le mockup),
-# chacune étalée verticalement entre l'épaule et la hanche du héros.
-const ACTIONS_MARGE_PX := 64.0        # écart horizontal buste ↔ colonne de boutons
+# Boutons d'action autour du héros — disposition RELEVÉE sur le GIF
+# « Tour_Allier » de Christophe (08/12/2026, supersède les deux colonnes
+# étalées du chantier UI_Concept2) : chaque action a SA place, exprimée en
+# multiples de la hauteur rendue H du héros, depuis ses pieds (x > 0 = vers
+# l'ennemi). [centre du bouton, point B du trait — repli quand l'os manque].
+# Attaquer vise l'os de l'épée, Objet celui de la ceinture (livraison « Bone
+# UI ») ; Défendre, Capacité et MOD n'ont pas d'os : point B du GIF.
+# Objet prend la place de « Move » du GIF (aucune mécanique de déplacement).
+const DISPOSITION_ACTIONS := {
+	"attaquer": [Vector2(-0.375, -1.24), Vector2(-0.06, -1.22)],
+	"defendre": [Vector2(-0.48, -0.94), Vector2(-0.21, -0.77)],
+	"objet":    [Vector2(-0.53, -0.40), Vector2(-0.23, -0.38)],
+	"mod":      [Vector2(0.475, -1.06), Vector2(0.225, -0.89)],
+	"capacite": [Vector2(0.355, -0.59), Vector2(0.03, -0.42)],
+}
 const ACTIONS_MARGE_ECRAN_PX := 8.0   # un bouton ne s'approche pas plus du bord de l'écran
-const ACTIONS_HAUT_FRAC := 0.88       # bord haut de l'étalement (fraction de la hauteur rendue)
-const ACTIONS_BAS_FRAC := 0.30        # bord bas de l'étalement
-# Trait de liaison bouton → buste (asset Cyber_Line livré mais figé : la
-# géométrie ci-dessous est PROCÉDURALE, seule la couleur vient de l'asset —
-# voir CombatUiSkin.couleur_lien) : coude horizontal → diagonal → petit
-# cercle creux sur le POINT B. Depuis la livraison « Bone UI » (Christophe,
-# 17/09/2026), le point B est l'un des deux os d'ancrage RÉELS du squelette
-# (SpriteSpinePersonnage.position_os/OS_ANCRE_* — épée pour Attaquer,
-# ceinture pour Objet), donc plus forcément à la même hauteur que le bouton
-# (la diagonale devient un vrai segment, pas un artifice). LIEN_ANCRE_FRAC
-# ci-dessous reste le REPLI (os absent : export sans la livraison, runtime
-# spine-godot manquant, placeholder EnergyBoule).
-#
-# Défendre et les Compétences n'ont PAS d'os d'ancrage à ce jour (le squelette
-# de Relic n'en porte que deux : épée, ceinture ; `Jnt_General` coïncide avec
-# `root`, aux pieds) — ils prennent l'ancre PROCÉDURALE (LIEN_ANCRE_FRAC,
-# 13/10/2026 : supersède le masquage `ACTIONS_LIMITEES_AUX_OS` du 17/09). Le
-# jour où Christophe livre un os par action, ajouter son OS_ANCRE_* dans
-# `_disposer_actions_deux_colonnes` — une ligne par os, rien d'autre à toucher.
+const TAILLE_BOUTON_ACTION := Vector2(94, 37)
+# Trait bouton → corps (GIF) : il SOULIGNE le bouton (sous son bord bas, du
+# bord extérieur jusqu'un peu au-delà du bord côté héros), puis part en
+# diagonale jusqu'au point B, marqué d'un petit cercle. Géométrie
+# procédurale, couleur échantillonnée sur l'asset Cyber_Line
+# (CombatUiSkin.couleur_lien).
 const LIEN_EPAISSEUR_PX := 2.0
-const LIEN_COUDE_PX := 26.0
-const LIEN_RAYON_NOEUD_PX := 4.0
-# Ancre de REPLI sur le buste : fraction de la largeur rendue du héros,
-# depuis son centre — À L'INTÉRIEUR de la silhouette (pas à son bord), à LA
-# MÊME HAUTEUR que le bouton. `largeur_rendue_px()` EXCLUT l'arme/VFX
-# (hors_mesure, voir SpriteSpinePersonnage) : ACTIONS_MARGE_PX compense ce
-# budget manquant pour que le bouton ne chevauche pas l'épée tenue au-dessus
-# du corps mesuré.
-const LIEN_ANCRE_FRAC := 0.34
+const LIEN_SOUS_BOUTON_PX := 7.0      # écart entre le bas du bouton et son trait
+const LIEN_DEBORD_PX := 14.0          # le trait dépasse le bord côté héros
+const LIEN_RAYON_NOEUD_PX := 4.5
 # File d'initiative (haut-droite).
 const FILE_PUCE_TETE_PX := 62.0       # le combattant qui joue
 const FILE_PUCE_PX := 46.0            # les activations suivantes
@@ -100,11 +97,11 @@ const FILE_ALPHA_QUEUE := 0.55        # opacité de la dernière puce de la file
 const FILE_LIGNE_HAUTEUR_PX := 36     # trait Cyber_Line sous la file
 const FILE_PIED_HAUTEUR_PX := 38.0
 
-# Zoom-DUEL sur TOUTE attaque, des deux camps (recette Darkest Dungeon 1,
+# Zoom-DUEL sur l'attaque du JOUEUR uniquement (recette Darkest Dungeon 1,
 # resserrée — retour Rhend) : l'attaquant et sa cible GLISSENT au centre de
 # l'écran face à face, comme pour un coup final, pendant que la scène
 # punch-in fort ; tenue le temps du coup, puis chacun regagne son
-# emplacement (l'attaquant reste du côté de son camp). Seule
+# emplacement. Les activations ennemies n'ont AUCUN effet de caméra. Seule
 # la scène (_couche_scene) bouge — le chrome UI reste fixe. Recette et
 # constantes dans `DuelZoomFx` (26/08/2026, SOURCE PARTAGÉE avec la vitrine
 # ShowRoom — jamais une copie).
@@ -160,30 +157,74 @@ var previsu_palier_ennemi := -1
 ## source unique, zéro décalage, zéro vide. Effet de bord attendu et voulu :
 ## pieds/ombre/pivot du zoom-duel descendent d'environ 37px à l'écran.
 const SOL_Y_FRAC := CombatDecorFactory.DECOR_SOL_FRAC
-const SOL_X_JOUEUR := 0.25         # ancrage des emplacements du camp joueur : CENTRE de sa moitié
-const SOL_X_ADVERSE := 0.75        # ancrage du camp adverse — miroir exact du joueur
-# Pas diagonal entre emplacements. Y RÉDUIT (46 -> 22) le 26/08/2026 : les pieds
-# étant descendus au milieu du sol, un pas de 46 poussait le 3e ennemi (2 x 46)
-# sous la barre d'action, qui est du chrome dessiné PAR-DESSUS la scène.
-const SOL_PAS := Vector2(64, 22)
-# FORMATION en TRIANGLE (schéma ASCII dessiné par Rhend le 14/10/2026). Rang 0 =
-# POINTE (devant), rang 1 = arrière HAUT, rang 2 = arrière BAS. Chaque entrée =
-# (x en FRACTION de la largeur d'écran, y en px par rapport à la ligne de
-# sol) — lues sur le schéma : 64 colonnes ↔ 1280 px, 10 rangées ↔ la bande de
-# sol. Alliés = MIROIR exact des ennemis (x → 1 − x), demandé par Rhend le
-# 14/10/2026. 1 combattant = rang 0 ; 2 = côte à côte en profondeur (± DY) ;
-# > 3 = ancienne ligne.
-const FORMATION_DY := 48.0
-const FORMATION_ALLIES: Array[Vector2] = [
-	Vector2(0.367, -11.0), Vector2(0.180, -72.0), Vector2(0.117, 31.0)]
-const FORMATION_ENNEMIS: Array[Vector2] = [
-	Vector2(0.633, -11.0), Vector2(0.820, -72.0), Vector2(0.883, 31.0)]
+# FORMATION EN LIGNE (GIF « Tour_Allier »/« Tour_Ennemis » de Christophe,
+# 08/12/2026 — supersède le triangle du 14/10/2026) : trois EMPLACEMENTS par
+# camp sur une même ligne de pieds, le premier membre du camp au plus près du
+# centre (le héros devant). Fractions de la largeur d'écran relevées sur le
+# GIF ; un emplacement inoccupé garde son socle au sol (ombre sans personnage),
+# comme sur le GIF où l'emplacement arrière du joueur est vide.
+const PIEDS_Y_FRAC := 0.80
+const EMPLACEMENTS_ALLIES: Array[float] = [0.417, 0.240, 0.089]
+const EMPLACEMENTS_ENNEMIS: Array[float] = [0.615, 0.766, 0.917]
+const SOCLE_VIDE_LARGEUR_PX := 150.0
+# Ennemi dont c'est le tour : un pas EN AVANT (agrandi), anneau rouge au sol
+# (GIF « Tour_Ennemis »). L'anneau du héros actif est cyan.
+const ACTIF_ENNEMI_ECHELLE := 1.12
+const DUREE_PAS_ACTIF_S := 0.18
+const ANNEAU_ACTIF_ALLIE := Color(0.25, 0.85, 1.0)
+const ANNEAU_ACTIF_ENNEMI := Color(1.0, 0.22, 0.2)
+const ANNEAU_ACTIF_LARGEUR := 1.45   # × la largeur rendue du personnage (GIF ≈ 233 px sous le héros)
+const ANNEAU_ACTIF_APLATI := 0.26    # perspective au sol
+
+# MISE EN OMBRE / SURBRILLANCE (GIF) — teinte de chaque personnage selon la
+# phase du tour (`_appliquer_lumieres`) : celui qui agit et sa cible restent
+# éclairés, les autres passent dans l'ombre ; la cible survolée d'une attaque
+# du joueur se teinte cyan, la cible d'une action ennemie rose.
+enum Lumiere { NORMALE, SOMBRE, CIBLE_ALLIEE, CIBLE_ENNEMIE }
+const TEINTES_LUMIERE := {
+	Lumiere.NORMALE: Color(1, 1, 1),
+	Lumiere.SOMBRE: Color(0.30, 0.30, 0.35),
+	Lumiere.CIBLE_ALLIEE: Color(0.55, 0.95, 1.10),
+	Lumiere.CIBLE_ENNEMIE: Color(1.0, 0.62, 0.70),
+}
+const DUREE_LUMIERE_S := 0.15
+# Pendant la cinématique d'un coup, les non-acteurs deviennent des fantômes
+# rouges translucides (GIF), au lieu de disparaître.
+const TEINTE_FANTOME := Color(0.62, 0.10, 0.10, 0.45)
+# Bandes noires de la cinématique (letterbox du GIF), en fraction de hauteur.
+const BANDE_CINE_HAUT_FRAC := 0.15
+const BANDE_CINE_BAS_FRAC := 0.12
+# Chevron ▼ au-dessus d'une cible (GIF) : le réticule livré (Arrow_2, Λ cyan)
+# retourné. Cyan tel quel = ciblable par le joueur ; poussé au ROUGE (teinte
+# > 1 sur le rouge) = visé par un ennemi.
+const CHEVRON_CIBLE_TAILLE := Vector2(28, 26)
+const CHEVRON_CIBLE_ALLIE := Color(1, 1, 1)
+const CHEVRON_CIBLE_ENNEMI := Color(1.7, 0.15, 0.15)
+
+# PHASES du tour (GIF) — chacune fixe le chrome visible, les barres de PV
+# sous les pieds et l'éclairage (`_entrer_phase`).
+#   INTRO       : splash / bandeau « Tour : N » — scène nue, aucun chrome ;
+#   COMMANDE    : le joueur choisit — boutons, panneau héros, toutes les barres ;
+#   MENU        : sous-menu ouvert (Attaque/Capacité/Objet) — le panneau du
+#                 bas devient la liste, tout le monde sauf l'acteur dans l'ombre ;
+#   CIBLAGE     : choix de la cible — cibles éclairées + chevron cyan ;
+#   EXECUTION   : l'action part — bandeau « / NOM / », acteur + cible seuls
+#                 éclairés, panneaux masqués ;
+#   ENNEMI      : début d'un tour ennemi — panneau ennemi, ennemi agrandi ;
+#   CINEMATIQUE : le coup — aucun chrome, bandes noires.
+enum Phase { INTRO, COMMANDE, MENU, CIBLAGE, EXECUTION, ENNEMI, CINEMATIQUE }
+const DUREE_CHROME_S := 0.12
+# Temps fort « / NOM / » entre la validation d'une action et son exécution.
+const DUREE_ANNONCE_ACTION_S := 0.7
+const BANDEAU_ACTION_TAILLE := Vector2(367, 88)
+const BANDEAU_ACTION_BAS_PX := 26.0
+const BANDEAU_ACTION_POLICE := 40
 const ORBE_TAILLE := Vector2(64, 64)
 # Barre de PV (CarteCombattantCtb) décalée plus BAS que son ancrage naturel
 # aux pieds (retour Rhend 17/09/2026) — fraction de la hauteur de la scène,
 # même dénominateur que SOL_Y_FRAC/ACTIONS_*_FRAC ci-dessus pour rester
 # cohérent quelle que soit la résolution.
-const CARTE_DECALAGE_BAS_FRAC := 0.05
+const CARTE_DECALAGE_BAS_FRAC := 0.02   # GIF : la barre colle aux pieds (0,05 avant le 08/12/2026)
 
 # Voile de lumière AMBIANT par défaut (17/09/2026, voir _voile_previsu) —
 # teinte froide quasi blanche, additive et douce : elle NE remplace aucune
@@ -241,6 +282,15 @@ const DEGATS_TAILLE := [26, 10]
 const DEGATS_TAILLE_CRIT := [42, 12]
 const DEGATS_PART_PLEINE := 0.5
 const DEGATS_MARGE_TETE := 20.0   # px au-dessus du sommet de la silhouette
+var _tour_a_annoncer := false   # posé par l'événement moteur "tour", consommé par `_boucle`
+# Écran de test (ShowRoom, sandbox) : à poser AVANT l'ajout à l'arbre — le menu
+# pause n'y écrit jamais la sauvegarde.
+var sauvegarde_permise := true
+var _jauge_menace: CombatJaugeMenace
+var _menu_pause: CombatMenuPause
+var _pause_debut_ms := 0
+var _btn_mod: Button
+var _panneau_mod: CombatPanneauMod = null
 var _duel_tween: Tween = null
 var _fin_geste_ms := 0   # horloge (ms) de fin du geste d'attaque en cours
 const SHADER_BRUME_DUEL := preload("res://scenes/combat_ctb/brume_duel.gdshader")
@@ -251,7 +301,9 @@ const FONDU_BRUME_S := 0.2         # fondu de sortie, APRÈS la fin du dézoom
 var _brume_duel: ColorRect = null
 var _duel_fx_tween: Tween = null
 var _duel_att_tenu: SpriteSpinePersonnage = null   # attaquant dont le geste est TENU
-var _duel_masques: Array = []       # nœuds des non-acteurs masqués pendant le duel
+var _duel_masques: Array = []       # ombres des non-acteurs + toutes les barres, effacées pendant le duel
+var _duel_fantomes: Array[CanvasItem] = []   # non-acteurs en fantômes rouges pendant le duel
+var _phase_avant_cine := Phase.EXECUTION
 var _duel_restaure: Array = []      # paires [CanvasItem, position d'origine]
 var _duel_acteurs: Array = []       # [attaquant, cible] du duel en cours
 var _duel_ordre_restaure: Array = []   # [CanvasItem attaquant, index d'origine dans _sol]
@@ -295,25 +347,35 @@ var _entite_alliee_selectionnee: CtbCombattant = null
 # par priorité (`_ennemi_affiche`) : survolé > dernier inspecté (cible
 # cliquée, ou ennemi qui vient d'agir) > premier vivant > rien (masqué).
 var _panneau_stats_ennemi: CombatPanneauStats
-var _ennemi_survole: CtbCombattant = null   # SURLIGNAGE COLLANT : reste jusqu'au survol d'un autre ennemi ou son choix comme cible
+var _ennemi_survole: CtbCombattant = null   # ennemi sous la souris (le panneau rouge le montre tant qu'il l'est)
 var _acteur_actif: CtbCombattant = null    # combattant dont c'est le tour d'initiative
 var _ennemi_inspecte: CtbCombattant = null
-# Traits bouton → buste calculés par `_disposer_actions_deux_colonnes`,
-# peints par `_dessiner_liens_actions` (voir CombatUiSkin.couleur_lien).
+# Traits bouton → corps calculés par `_disposer_actions`, peints par
+# `_dessiner_liens_actions` (voir CombatUiSkin.couleur_lien).
 var _liens_actions: Array[Dictionary] = []
-var _bandeaux: VBoxContainer
+# Boutons d'action (GIF) : créés une fois, montrés au tour du joueur.
 var _btn_attaquer: Button
-var _btn_objet: Button = null          # créé au tour du joueur, grisé si inventaire vide
-# Compétences exposées en bouton d'action (`CompetenceCtbData.bouton_action`) :
-# recréées à chaque tour pour le combattant qui joue, grisées en recharge.
-var _btns_competences: Array[Button] = []
-# Boutons d'action : Control de positionnement LIBRE (retour Rhend
-# 07/09/2026, 2 colonnes encadrant le héros — voir
-# _disposer_actions_deux_colonnes), plus une HBoxContainer classique.
+var _btn_defendre: Button
+var _btn_objet: Button            # grisé si l'inventaire de run est vide
+var _btn_capacite: Button         # grisé si le combattant n'a aucune compétence non offensive
+# Boutons d'action : Control de positionnement LIBRE (places du GIF autour du
+# héros, voir `_disposer_actions`) ; il peint aussi leurs traits.
 var _rangee_boutons: Control
-var _rangee_cibles: HBoxContainer
-var _objet_en_attente: ConsommableData = null   # objet ciblé en attente de cible
-var _competence_en_attente: CompetenceCtbData = null   # idem pour une compétence
+# Sous-menu ouvert (Attaque / Capacité / Objet), à la place du panneau héros.
+var _liste: CombatPanneauListe = null
+var _liste_bouton: Button = null   # bouton qui l'a ouverte (reste seul, en surbrillance)
+# Action choisie qui attend sa CIBLE (clic sur un ennemi) — {} = aucune.
+var _action_ciblee: Dictionary = {}
+# Phase du tour et éclairage (voir Phase / Lumiere).
+var _phase := Phase.INTRO
+var _lumieres: Dictionary = {}      # CtbCombattant → Lumiere
+var _chevrons: Dictionary = {}      # CtbCombattant → Color (▼ au-dessus de la tête)
+var _cible_execution: CtbCombattant = null   # cible de l'action annoncée (phase EXECUTION)
+var _echelles_base: Dictionary = {}   # CtbCombattant → scale de son nœud au repos
+var _socles_vides: Array[CombatOmbrePortee] = []
+var _bandeau_action: Control = null
+var _bandes_cine: Array[ColorRect] = []
+var _tweens_chrome: Dictionary = {}   # CanvasItem → Tween de fondu
 var _fx: DEGATS_FX             # couche FX plein écran (chiffres, gerbes, secousse)
 var _voile: ColorRect          # fondu de transition + écran d'issue
 var _voile_contenu: VBoxContainer
@@ -389,8 +451,6 @@ func _construire_visuel(cb: CtbCombattant) -> void:
 		# Avatar comme allié supplémentaire : voir `_apparence_allie`.
 		var a := _apparence_allie(cb)
 		sprite = SpriteSpinePersonnage.creer_heros(a[0], a[1], a[2], a[3])
-		if sprite != null:
-			sprite.preparer_contour()   # liseré BLEU au tour de l'allié (`_maj_contours`)
 		# Vignette de file d'initiative GÉNÉRÉE à la volée (retour Rhend
 		# 17/09/2026) : portrait_heros() n'a aucun fichier livré pour le héros
 		# à ce jour (contrairement aux ennemis) — tant que ça reste vrai,
@@ -419,6 +479,7 @@ func _construire_visuel(cb: CtbCombattant) -> void:
 		_sol.add_child(ombre)
 	if sprite != null:
 		_sprites[cb] = sprite
+		_echelles_base[cb] = sprite.scale
 		_sol.add_child(sprite)
 		# Mort finie : le personnage disparaît, son ombre et sa carte avec.
 		sprite.disparu.connect(func() -> void:
@@ -432,6 +493,7 @@ func _construire_visuel(cb: CtbCombattant) -> void:
 		orbe.accent = ExpeStyle.accent_camp(cb.est_joueur())
 		orbe.size = ORBE_TAILLE
 		_orbes[cb] = orbe
+		_echelles_base[cb] = orbe.scale
 		_sol.add_child(orbe)
 		# Placeholder de sprite, pas un élément interactif (EnergyBoule
 		# est cliquable par défaut au Village) : souris ignorée.
@@ -486,7 +548,7 @@ func previsu_rafraichir_visuel(pour_ennemi: bool) -> void:
 	# que son sprite (`_portrait_pour`) : sans ce rafraîchissement, elle
 	# resterait sur l'ancien palier/niveau après un hot-reload.
 	_rafraichir_file()
-	_maj_contours()   # les sprites reconstruits ont perdu leur liseré
+	_appliquer_lumieres(true)   # les sprites reconstruits ont perdu leur teinte
 
 func _construire() -> void:
 	# Fond : décor RÉEL de Christophe, PLEIN ÉCRAN pour les deux camps
@@ -517,6 +579,18 @@ func _construire() -> void:
 	_brume_duel.material = mat_brume
 	_brume_duel.visible = false
 	add_child(_brume_duel)
+	# Bandes noires de la cinématique d'un coup (letterbox du GIF), au-dessus
+	# de la scène zoomée — hauteur 0 hors cinématique (`_duel_ambiance_jouer`).
+	for haut: bool in [true, false]:
+		var bande := ColorRect.new()
+		bande.color = Color.BLACK
+		bande.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bande.anchor_right = 1.0
+		if not haut:
+			bande.anchor_top = 1.0
+			bande.anchor_bottom = 1.0
+		add_child(bande)
+		_bandes_cine.append(bande)
 	CombatFondScinde.construire(_couche_scene, SOL_Y_FRAC)
 
 	# Voile de lumière — posé APRÈS le décor, AVANT `_sol` (donc sous les
@@ -617,36 +691,29 @@ func _construire() -> void:
 	_pied_file.add_child(_lbl_tour)
 	_repositionner_panneau_file()
 
-	# Boutons d'action : Control à positionnement LIBRE, en 2 colonnes
-	# encadrant le héros (voir _disposer_actions_deux_colonnes) — la barre
-	# dédiée du bas n'a plus lieu d'être, Christophe fait apparaître les
-	# actions à même la scène. `_rangee_cibles` (invite + Annuler du ciblage,
-	# choix d'objet) reste un simple bandeau flottant, sans le gros panneau
-	# qui le portait avant — plus d'annonce « Au tour de … » (retour Rhend :
-	# sans intérêt, redondant avec les boutons qui apparaissent).
+	# Jauge MENACE, haut-centre (livraison 01/12/2026) — VISUELLE seulement,
+	# valeur provisoire (voir MENACE_PROVISOIRE_* et CombatJaugeMenace).
+	_jauge_menace = CombatJaugeMenace.new()
+	add_child(_jauge_menace)
+	_jauge_menace.definir(MENACE_PROVISOIRE_NIVEAU, MENACE_PROVISOIRE_PROGRESSION)
+
+	# Boutons d'action (GIF « Tour_Allier ») : Control à positionnement LIBRE,
+	# chaque bouton à SA place autour du héros dont c'est le tour, relié à son
+	# corps par un trait (voir `_disposer_actions`). Attack / Block / Capacity
+	# / MOD du GIF, + Objet à la place de « Move » (pas de mécanique de
+	# déplacement ; les consommables de run, eux, existent).
 	_rangee_boutons = Control.new()
 	_rangee_boutons.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_rangee_boutons.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_rangee_boutons.draw.connect(_dessiner_liens_actions)
 	add_child(_rangee_boutons)
-	_btn_attaquer = CombatUiSkin.bouton(Translations.T("ctb.attaquer"))
-	_btn_attaquer.pressed.connect(_sur_attaquer)
-	_rangee_boutons.add_child(_btn_attaquer)
-	# Seules Attaquer et Objet existent d'office à l'écran (retour Rhend 14/10/2026 ;
-	# + les compétences marquées `bouton_action`, 11/11/2026, voir `_montrer_actions`) :
-	# une action sans os d'ancrage n'apparaît pas — ni Défendre, ni compétences
-	# (le moteur les gère toujours, l'UI ne les expose plus).
-	# PAS de bouton Objet ici : il n'existe que si l'inventaire de run est
-	# non vide, recréé à chaque tour joueur (_montrer_actions).
-
-	_bandeaux = VBoxContainer.new()
-	_bandeaux.add_theme_constant_override("separation", 4)
-	add_child(_bandeaux)
-	_rangee_cibles = HBoxContainer.new()
-	_rangee_cibles.alignment = BoxContainer.ALIGNMENT_CENTER
-	_rangee_cibles.add_theme_constant_override("separation", 8)
-	_bandeaux.add_child(_rangee_cibles)
-	_repositionner_bandeaux()
+	_btn_attaquer = _creer_bouton_action("ctb.attaquer", _sur_attaquer)
+	_btn_defendre = _creer_bouton_action("ctb.defendre", _sur_defendre)
+	_btn_objet = _creer_bouton_action("ctb.objet", _sur_objet)
+	_btn_capacite = _creer_bouton_action("ctb.capacite", _sur_capacite)
+	# MOD (GIF « Modul ») : ouvre CombatPanneauMod — UI seulement, ne consomme
+	# pas le tour.
+	_btn_mod = _creer_bouton_action("ctb.mod.bouton", _sur_mod)
 	_montrer_actions(false)
 
 	# Couche FX (dégâts flottants) au-dessus de tout le contenu de jeu.
@@ -673,6 +740,15 @@ func _construire() -> void:
 	_voile_contenu.alignment = BoxContainer.ALIGNMENT_CENTER
 	_voile.add_child(_voile_contenu)
 
+	# Pause (haut-gauche) — AU-DESSUS de tout, voile compris : sa fenêtre doit
+	# couvrir l'écran d'issue. Bouton masqué pendant le splash d'ouverture.
+	_menu_pause = CombatMenuPause.new()
+	_menu_pause.sauvegarde_permise = sauvegarde_permise
+	_menu_pause.montrer_bouton(false)
+	_menu_pause.ouvert_change.connect(_sur_pause)
+	add_child(_menu_pause)
+	_entrer_phase(Phase.INTRO)   # scène nue jusqu'au premier tour
+
 # Sprite Spine RÉEL d'un ennemi si son entrée existe au registre — MÊME
 # apparence/orientation que la ShowRoom (banc d'essai partagé, voir CLAUDE.md
 # « la ShowRoom est un banc d'essai, pas une fin ») : sens d'export lu du
@@ -698,7 +774,6 @@ func _creer_sprite_ennemi(cb: CtbCombattant) -> SpriteSpinePersonnage:
 			SpinePersonnagesData.hauteur_cible_px(entree))
 	if sprite != null:
 		sprite.orienter(SpinePersonnagesData.echelle_x(entree, false))
-		sprite.preparer_contour()   # liseré rouge au survol (`_maj_contours`)
 	return sprite
 
 # Palier AFFICHÉ d'un ennemi (skin Spine ET portrait de file) : la Maîtrise
@@ -761,57 +836,41 @@ func _demarrer_generation_portrait_ennemi(cb: CtbCombattant) -> void:
 	_portraits_generes[cb] = tex
 	_rafraichir_file()
 
-# Panneau de stats : PLAQUÉ contre le bord bas-gauche de l'écran, sa largeur
-# forcée à la MOITIÉ de l'écran (retour Rhend : « doit prendre tout le bas de
-# la partie de gauche ») — le fond n'a plus de diagonale depuis le 02/10/2026
-# (décor plein écran partagé, voir CombatFondScinde), mais le découpage
-# JOUEUR GAUCHE / ADVERSE DROITE reste le plan de l'écran (SOL_X_JOUEUR/
-# SOL_X_ADVERSE, positions des personnages) : la moitié gauche reste le bon
-# repère pour ne jamais déborder sur le camp adverse. `reset_size()` d'abord
-# pour la hauteur NATURELLE (varie avec le nombre de statuts actifs de
-# l'entité suivie), puis la largeur est ÉCRASÉE — `clip_contents`
-# (CombatPanneauStats) protège si le contenu ne tenait quand même pas.
+# Panneaux du bas (GIF) : héros PLAQUÉ bas-gauche, ennemi bas-droite, chacun
+# la moitié de l'écran, hauteur fixe (CombatPanneauStats.HAUTEUR) ; la liste
+# d'actions (sous-menu) prend exactement la place du panneau héros.
 func _repositionner_panel_stats() -> void:
-	if _panneau_stats == null:
-		return
-	_panneau_stats.reset_size()
-	_panneau_stats.size = Vector2(size.x * 0.5, _panneau_stats.size.y)
-	_panneau_stats.position = Vector2(0.0, size.y - _panneau_stats.size.y)
+	# GIF : panneau héros bas-GAUCHE, panneau ennemi bas-DROITE, chacun ~la
+	# moitié de l'écran ; la liste d'actions prend EXACTEMENT la place du
+	# panneau héros.
+	var l := size.x * 0.495
+	var h := CombatPanneauStats.HAUTEUR
+	for p: Control in [_panneau_stats, _liste]:
+		if p != null and is_instance_valid(p):
+			p.size = Vector2(l, h)
+			p.position = Vector2(0.0, size.y - h)
 	if _panneau_stats_ennemi != null:
-		# Miroir : moitié DROITE de l'écran, collé au bord droit.
-		_panneau_stats_ennemi.reset_size()
-		var l := size.x * 0.5
-		_panneau_stats_ennemi.size = Vector2(l, _panneau_stats_ennemi.size.y)
-		_panneau_stats_ennemi.position = Vector2(size.x - l,
-				size.y - _panneau_stats_ennemi.size.y)
+		_panneau_stats_ennemi.size = Vector2(l, h)
+		_panneau_stats_ennemi.position = Vector2(size.x - l, size.y - h)
 
-# Ennemi à montrer dans le panneau de droite — voir `_panneau_stats_ennemi`.
+# Ennemi à montrer dans le panneau de droite (GIF) : au tour d'un ennemi,
+# celui qui agit ; au tour du joueur, celui que la souris SURVOLE (le panneau
+# disparaît quand elle le quitte) — rien sinon.
 func _ennemi_affiche() -> CtbCombattant:
-	var rouge := _ennemi_surligne()
-	if rouge != null:
-		return rouge
-	if _ennemi_inspecte != null and _ennemi_inspecte.est_vivant():
-		return _ennemi_inspecte
-	var vivants := _ennemis_vivants()
-	return vivants[0] if not vivants.is_empty() else null
-
-# Ennemi surligné en ROUGE : celui dont c'est le tour d'initiative ; sinon le
-# dernier survolé (surlignage collant — voir `_ennemi_survole`).
-func _ennemi_surligne() -> CtbCombattant:
 	if _acteur_actif != null and not _acteur_actif.est_joueur() and _acteur_actif.est_vivant():
 		return _acteur_actif
 	if _ennemi_survole != null and _ennemi_survole.est_vivant():
 		return _ennemi_survole
 	return null
+
 func _rafraichir_panel_ennemi() -> void:
 	if _panneau_stats_ennemi == null:
 		return
 	var cb := _ennemi_affiche()
-	_panneau_stats_ennemi.visible = cb != null
 	if cb != null:
 		_panneau_stats_ennemi.definir_combattant(cb, _palier_ennemi(cb))
+	_appliquer_chrome()
 	_repositionner_panel_stats()
-	_maj_contours()
 
 # Recale la file d'initiative en HAUT-DROITE sur SA taille minimale COURANTE
 # (`reset_size()`) — appelé à chaque changement de contenu (`_rafraichir_
@@ -834,37 +893,19 @@ func _repositionner_panneau_file() -> void:
 	_lbl_tour.reset_size()
 	_lbl_tour.position = Vector2(FILE_PUCE_TETE_PX + 6.0, 8.0)
 
-# Même correctif pour le bandeau de tour + la rangée de ciblage : centré en
-# bas, recalé à chaque changement (texte du tour, invite/Annuler, liste
-# d'objets). Tenu AU-DESSUS du panneau de stats (bas-gauche, largeur variable
-# selon les statuts actifs) — centré sur tout l'écran, il chevaucherait sinon
-# son coin droit.
-func _repositionner_bandeaux() -> void:
-	if _bandeaux == null:
-		return
-	_bandeaux.reset_size()
-	var marge_bas := 12.0
-	if _panneau_stats != null:
-		marge_bas = _panneau_stats.size.y + 20.0
-	if _panneau_stats_ennemi != null and _panneau_stats_ennemi.visible:
-		marge_bas = maxf(marge_bas, _panneau_stats_ennemi.size.y + 20.0)
-	_bandeaux.position = Vector2((size.x - _bandeaux.size.x) * 0.5, size.y - _bandeaux.size.y - marge_bas)
+# ─── Scène de bataille : emplacements, socles, éclairage ─────
 
-# ─── Scène de bataille : sol + emplacements (placeholder sprites) ──
-
-# Décalage (par rapport au centre du camp, au niveau de la ligne de sol) du
-# `rang`-ième membre d'un camp de `n` : voir FORMATION_*. Vector2.INF = pas de
-# formation (ancienne ligne).
-func _decalage_formation(n: int, rang: int, camp_joueur: bool) -> Vector2:
-	var table := FORMATION_ALLIES if camp_joueur else FORMATION_ENNEMIS
-	var base_x: float = _sol.size.x * (SOL_X_JOUEUR if camp_joueur else SOL_X_ADVERSE)
-	match n:
-		1, 3:
-			var p: Vector2 = table[rang]
-			return Vector2(_sol.size.x * p.x - base_x, p.y)
-		2:
-			return Vector2(0.0, FORMATION_DY * (-1.0 if rang == 0 else 1.0))
-	return Vector2.INF
+# Pied du `rang`-ième membre d'un camp (0 = le plus près du centre) : les
+# emplacements du GIF ; au-delà de trois, on prolonge la ligne au même pas.
+func _pied_emplacement(rang: int, camp_joueur: bool) -> Vector2:
+	var table: Array[float] = EMPLACEMENTS_ALLIES if camp_joueur else EMPLACEMENTS_ENNEMIS
+	var x: float
+	if rang < table.size():
+		x = table[rang]
+	else:
+		x = table[table.size() - 1] + (table[table.size() - 1] - table[table.size() - 2]) \
+				* float(rang - table.size() + 1)
+	return Vector2(_sol.size.x * x, _sol.size.y * PIEDS_Y_FRAC)
 
 # Ordre de dessin = profondeur : plus un pied est BAS à l'écran, plus il passe
 # devant. Ombres au fond, puis (sprite, carte) du plus loin au plus proche,
@@ -890,8 +931,8 @@ func _trier_profondeur() -> void:
 		if zone != null:
 			_sol.move_child(zone, _sol.get_child_count() - 1)
 
-# Emplacements des FUTURS sprites de personnages, posés sur le sol —
-# placeholder : boules de lumière (EnergyBoule) aux accents de camp.
+# Place chaque combattant sur son emplacement (formation en ligne du GIF) et
+# pose un socle nu sur les emplacements inoccupés.
 func _placer_orbes() -> void:
 	# `resized` peut tirer PENDANT add_child(_sol), avant la création des orbes.
 	if _sol == null or _sol.size.x <= 0.0 or (_orbes.is_empty() and _sprites.is_empty()):
@@ -900,20 +941,17 @@ func _placer_orbes() -> void:
 	# seraient obsolètes — on coupe net, chacun sera replacé juste dessous.
 	_duel_interrompre()
 	_pieds.clear()
+	var socles_libres: Array[Vector2] = []
 	for camp_joueur in [true, false]:
 		var membres: Array[CtbCombattant] = []
 		for cb in moteur.combattants:
 			if cb.est_joueur() == camp_joueur:
 				membres.append(cb)
-		var base_x: float = _sol.size.x * (SOL_X_JOUEUR if camp_joueur else SOL_X_ADVERSE)
-		var dir := -1.0 if camp_joueur else 1.0
+		var nb_emplacements := (EMPLACEMENTS_ALLIES if camp_joueur else EMPLACEMENTS_ENNEMIS).size()
+		for i in range(membres.size(), nb_emplacements):
+			socles_libres.append(_pied_emplacement(i, camp_joueur))
 		for i in membres.size():
-			var t := float(i) - float(membres.size() - 1) * 0.5
-			var pied := Vector2(base_x + dir * t * SOL_PAS.x,
-					_sol.size.y * SOL_Y_FRAC + t * SOL_PAS.y)
-			var formation := _decalage_formation(membres.size(), i, camp_joueur)
-			if formation != Vector2.INF:
-				pied = Vector2(base_x, _sol.size.y * SOL_Y_FRAC) + formation
+			var pied := _pied_emplacement(i, camp_joueur)
 			_pieds[membres[i]] = pied
 			var noeud := _noeud_bataille(membres[i])
 			if noeud != null:
@@ -924,9 +962,7 @@ func _placer_orbes() -> void:
 			var zone: Control = _zones_cible.get(membres[i])
 			if zone != null:
 				# La zone épouse le CORPS RENDU du personnage (retour Rhend
-				# 14/10/2026 : seule la zone des jambes réagissait — 96×116
-				# fixe, très en dessous d'un FlameBot). Plancher = ancienne
-				# taille, pour l'EnergyBoule de repli.
+				# 14/10/2026). Plancher = ancienne taille, pour l'EnergyBoule.
 				var spr: SpriteSpinePersonnage = _sprites.get(membres[i])
 				var zw := 96.0
 				var zh := 116.0
@@ -938,58 +974,49 @@ func _placer_orbes() -> void:
 			var carte: CarteCombattantCtb = _cartes.get(membres[i])
 			if carte != null:
 				carte.definir_position(pied, _sol.size.y * CARTE_DECALAGE_BAS_FRAC)
+	# Socles des emplacements vides : l'ombre de Christophe, sans personnage.
+	while _socles_vides.size() < socles_libres.size():
+		var socle := CombatOmbrePortee.creer(SOCLE_VIDE_LARGEUR_PX)
+		if socle == null:
+			break
+		_sol.add_child(socle)
+		_sol.move_child(socle, 0)
+		_socles_vides.append(socle)
+	for k in _socles_vides.size():
+		_socles_vides[k].visible = k < socles_libres.size()
+		if k < socles_libres.size():
+			_socles_vides[k].position = socles_libres[k]
 	_trier_profondeur()
 	_sol.queue_redraw()
 
-# Sol de la scène : la ligne d'horizon + bande dégradée qui vivait ici avant
-# (chrome peint par-dessus le décor, pensé pour un sol sans art réel) est
-# SUPPRIMÉE : posée sur le vrai décor (alors la ville, `CombatDecorCity` —
-# depuis le 02/10/2026 l'Usine plein écran pour les deux camps, voir
-# CombatFondScinde), elle se lisait comme un trait diffus non voulu en
-# travers de l'écran, pile sous les pieds de Relic (signalé par Rhend). Le
-# décor réel porte déjà son propre trottoir/sol. Même correctif déjà
-# appliqué à la ShowRoom (26 et
-# 27/08/2026). L'ellipse-repère qui vivait ensuite ici sous chaque placeholder
-# EnergyBoule est ELLE AUSSI retirée (29/08/2026) : remplacée par la vraie
-# ombre portée de Christophe (`CombatOmbrePortee`, sprite au sol sous CHAQUE
-# combattant, sprite Spine compris — plus une exception pour le placeholder).
+# Chevrons ▼ au-dessus des cibles (GIF : cyan = ciblable par le joueur, rouge
+# = visée par un ennemi) — l'état vient de `_chevrons`, posé par la phase.
 func _dessiner_sol() -> void:
 	if _sol.size.x <= 0.0:
 		return
-	# Mode ciblage (retour Rhend 07/2026) : l'ennemi se choisit à la souris
-	# dans la scène — anneau OR discret sur chaque cible possible, réticule
-	# marqué + chevron sur la cible survolée (même or que les cartes :
-	# un seul langage « ciblable » dans tout l'écran).
-	if _ciblage_actif:
-		for cb: CtbCombattant in _zones_cible:
-			if not cb.est_vivant() or not _pieds.has(cb):
-				continue
-			var pied: Vector2 = _pieds[cb]
-			var fort := cb == _cible_survolee
-			_sol.draw_set_transform(pied, 0.0, Vector2(1.0, 0.38))
-			_sol.draw_arc(Vector2.ZERO, 40.0, 0.0, TAU, 40,
-					Color(UIColors.SELECTION_GOLD, 0.90 if fort else 0.35),
-					2.5 if fort else 1.0)
-			if fort:
-				_sol.draw_arc(Vector2.ZERO, 46.0, 0.0, TAU, 40,
-						Color(UIColors.SELECTION_GOLD, 0.35), 1.0)
-			_sol.draw_set_transform(Vector2.ZERO)
-			if fort:
-				# Réticule RÉEL (Icone_Arrow_2, Christophe) — remplace le "▼"
-				# ASCII ; couleur native de l'icône, l'anneau or ci-dessus
-				# reste le signal « ciblable » du langage projet.
-				# Flèche AU-DESSUS DE LA TÊTE, pointant vers le BAS (retour Rhend
-				# 14/10/2026 : elle pointait vers le haut, à hauteur des jambes).
-				# L'icône est livrée pointe en haut → retournée verticalement.
-				var spr_r: SpriteSpinePersonnage = _sprites.get(cb)
-				var haut_r := ORBE_TAILLE.y
-				if spr_r != null and spr_r.hauteur_rendue_px() > 0.0:
-					haut_r = spr_r.hauteur_rendue_px()
-				var tete_y := pied.y - haut_r
-				_sol.draw_set_transform(Vector2(pied.x, tete_y - 6.0), 0.0, Vector2(1.0, -1.0))
-				_sol.draw_texture_rect(CombatUiSkin.RETICULE,
-						Rect2(Vector2(-12.0, 0.0), Vector2(24.0, 24.0)), false)
-				_sol.draw_set_transform(Vector2.ZERO)
+	# Anneau au sol du combattant dont c'est le tour (GIF : grande ellipse
+	# cyan sous le héros, rouge sous l'ennemi) — absent de la scène nue.
+	var a := _acteur_actif
+	if a != null and a.est_vivant() and _pieds.has(a) \
+			and _phase != Phase.INTRO and _phase != Phase.CINEMATIQUE:
+		var c: Color = ANNEAU_ACTIF_ALLIE if a.est_joueur() else ANNEAU_ACTIF_ENNEMI
+		var largeur := maxf(SOCLE_VIDE_LARGEUR_PX, _largeur_visuelle(a)) * ANNEAU_ACTIF_LARGEUR
+		_sol.draw_set_transform(_pieds[a] as Vector2, 0.0, Vector2(1.0, ANNEAU_ACTIF_APLATI))
+		_sol.draw_arc(Vector2.ZERO, largeur * 0.5, 0.0, TAU, 64, Color(c, 0.22), 9.0, true)
+		_sol.draw_arc(Vector2.ZERO, largeur * 0.5, 0.0, TAU, 64, Color(c, 0.95), 3.5, true)
+		_sol.draw_set_transform(Vector2.ZERO)
+	for cb: CtbCombattant in _chevrons:
+		if not cb.est_vivant() or not _pieds.has(cb):
+			continue
+		var pied: Vector2 = _pieds[cb]
+		var pointe_y := pied.y - _hauteur_visuelle(cb) - 12.0
+		# L'icône est livrée pointe en HAUT → retournée verticalement, pointe
+		# posée juste au-dessus de la tête.
+		_sol.draw_set_transform(Vector2(pied.x, pointe_y), 0.0, Vector2(1.0, -1.0))
+		_sol.draw_texture_rect(CombatUiSkin.RETICULE,
+				Rect2(Vector2(-CHEVRON_CIBLE_TAILLE.x * 0.5, 0.0), CHEVRON_CIBLE_TAILLE),
+				false, _chevrons[cb])
+		_sol.draw_set_transform(Vector2.ZERO)
 
 # Un personnage mort disparaît de la scène (l'ellipse d'emplacement reste) ;
 # un sprite Spine joue son animation Death et TIENT la pose (pas de fondu) —
@@ -1012,6 +1039,12 @@ func _rafraichir_orbes() -> void:
 func _boucle() -> void:
 	await _intro()
 	while not moteur.termine and is_inside_tree():
+		if _tour_a_annoncer:
+			_tour_a_annoncer = false
+			_rafraichir_tout()
+			await _annoncer_tour()
+			if not is_inside_tree():
+				return
 		_rafraichir_tout()
 		var c := moteur.activer_suivant()
 		_rafraichir_tout()   # les ticks DÉBUT (Saignement) sont déjà passés
@@ -1021,21 +1054,29 @@ func _boucle() -> void:
 			await _pause(0.5)   # activation consommée (mort au tick DÉBUT)
 			continue
 		_marquer_actif(c)
+		var action: Dictionary
 		if c.est_joueur():
 			_montrer_actions(true, c)
 			await _action_choisie
 			if not is_inside_tree():
 				return
 			_montrer_actions(false)
-			moteur.jouer(_action_en_attente)
+			action = _action_en_attente
 		else:
-			await _pause(PAUSE_AVANT_ENNEMI_S)   # séquencement lisible des activations ennemies
+			# GIF « Tour_Ennemis » : l'ennemi s'avance (anneau rouge, panneau),
+			# un temps, puis sa cible est désignée et son action annoncée.
+			await _pause(PAUSE_AVANT_ENNEMI_S)
 			if not is_inside_tree():
 				return
-			moteur.jouer(moteur.action_auto(c))
-		# Le duel (les deux camps) peut durer (animation d'attaque + gel) :
-		# l'activation suivante attend sa fin (sondage : un tween tué n'émet
-		# pas finished).
+			action = moteur.action_auto(c)
+		# Temps fort « / NOM / » (GIF) avant l'exécution, pour les DEUX camps.
+		await _annoncer_action(c, action)
+		if not is_inside_tree():
+			return
+		moteur.jouer(action)
+		# Le duel (les deux camps, depuis le 11/11/2026) peut durer (animation
+		# d'attaque + gel) : l'activation suivante attend sa fin (sondage : un
+		# tween tué n'émet pas finished).
 		while _duel_tween != null and _duel_tween.is_valid() and is_inside_tree():
 			await get_tree().process_frame
 		# Le coup doit avoir PORTÉ à l'écran avant de passer à la suite.
@@ -1049,6 +1090,7 @@ func _boucle() -> void:
 		if not is_inside_tree():
 			return
 		_marquer_actif(null)
+		_entrer_phase(Phase.ENNEMI)   # entre deux activations : ni panneau ni barre
 		_rafraichir_tout()
 		await _pause(PAUSE_ENTRE_ACTIVATIONS_S)
 	if is_inside_tree():
@@ -1056,310 +1098,353 @@ func _boucle() -> void:
 
 # ─── Actions du joueur ───────────────────────────────────────
 
+func _creer_bouton_action(cle: String, rappel: Callable) -> Button:
+	var b := CombatUiSkin.bouton(Translations.T(cle), 16, TAILLE_BOUTON_ACTION)
+	b.pressed.connect(rappel)
+	b.visible = false
+	_rangee_boutons.add_child(b)
+	return b
+
+func _boutons_action() -> Array[Button]:
+	return [_btn_attaquer, _btn_defendre, _btn_objet, _btn_capacite, _btn_mod]
+
+# Ouvre (on) ou ferme le choix d'action du joueur. `acteur` = le combattant
+# dont c'est le tour (l'avatar par défaut) : les boutons l'encadrent.
 func _montrer_actions(on: bool, acteur: CtbCombattant = null) -> void:
-	_btn_attaquer.visible = on
-	_objet_en_attente = null
-	_competence_en_attente = null
-	# Bouton Objet : TOUJOURS présent au tour du joueur (retour Rhend
-	# 17/09/2026 — supersède l'ancienne règle « contenu absent, pas grisé » :
-	# l'action a désormais un os d'ancrage réel à viser (la ceinture), un
-	# trait qui apparaît/disparaît avec le bouton n'a plus de sens). GRISÉ
-	# si l'inventaire de run est vide OU absent (ShowRoom/sandbox sans run
-	# réelle : `inventaire_fournisseur` invalide) — même langage que les
-	# compétences en recharge, recréé à chaque tour (le contenu a pu changer).
-	for b_comp in _btns_competences:
-		_rangee_boutons.remove_child(b_comp)
-		b_comp.queue_free()
-	_btns_competences.clear()
-	if _btn_objet != null:
-		_rangee_boutons.remove_child(_btn_objet)
-		_btn_objet.queue_free()
-		_btn_objet = null
+	_fermer_liste()
+	_fermer_panneau_mod()
+	_action_ciblee = {}
+	_mettre_cibles_en_avant(false)
+	for b in _boutons_action():
+		b.visible = on
+		_poser_surbrillance(b, false)
 	if on:
-		var inv: Array = inventaire_fournisseur.call() if inventaire_fournisseur.is_valid() else []
-		_btn_objet = CombatUiSkin.bouton(Translations.T("ctb.objet"))
-		_btn_objet.disabled = inv.is_empty()
-		_btn_objet.pressed.connect(_sur_objet)
-		_rangee_boutons.add_child(_btn_objet)
-	UIHelpers.clear_children_now(_rangee_cibles)
-	if on:
-		var visibles: Array = [_btn_attaquer]
-		if _btn_objet != null:
-			visibles.append(_btn_objet)
-		# Ordre = disposition : indices pairs colonne GAUCHE, impairs colonne
-		# DROITE (`_disposer_actions_deux_colonnes`). Attaquer (0) et la première
-		# compétence (2) tombent donc dans la même colonne, la compétence
-		# SOUS Attaquer — demande Rhend 11/11/2026.
 		var joueur := acteur if acteur != null else moteur.avatar()
-		if joueur != null:
-			for comp: CompetenceCtbData in joueur.data.competences:
-				if not comp.bouton_action:
-					continue
-				var nom_comp := Translations.resource_name(comp, comp.id)
-				var pret := joueur.competence_prete(comp)
-				var b_comp := CombatUiSkin.bouton(nom_comp if pret
-						else "%s (%d)" % [nom_comp, joueur.cooldown_restant(comp)])
-				b_comp.disabled = not pret
-				b_comp.pressed.connect(_sur_competence.bind(comp))
-				_rangee_boutons.add_child(b_comp)
-				_btns_competences.append(b_comp)
-				visibles.append(b_comp)
-		_disposer_actions_deux_colonnes(visibles, acteur)
-	if not on:
-		_mettre_cibles_en_avant(false)
+		# Objet : GRISÉ si l'inventaire de run est vide ou absent (ShowRoom,
+		# sandbox sans run réelle) ; Capacité : grisé sans compétence non
+		# offensive (même langage que l'inventaire vide).
+		var inv: Array = inventaire_fournisseur.call() if inventaire_fournisseur.is_valid() else []
+		_btn_objet.disabled = inv.is_empty()
+		_btn_capacite.disabled = _entrees_capacite(joueur).is_empty()
+		_disposer_actions(joueur)
+		_entrer_phase(Phase.COMMANDE)
+	else:
 		_liens_actions.clear()
 		if _rangee_boutons != null:
 			_rangee_boutons.queue_redraw()
-	_repositionner_bandeaux()
 
-# Boutons d'action en 2 COLONNES encadrant le buste du héros (retour Rhend,
-# chantier UI_Concept2 — le mockup fait foi, remplace l'ancien arc au-dessus
-# de la tête). Indices pairs → colonne GAUCHE, impairs → DROITE (5 boutons ⇒
-# 3 gauche/2 droite, comme le mockup Attack/Block/Move | Object/Capacity),
-# chacune étalée verticalement entre l'épaule et la hanche. Calcule ET
-# stocke un segment de trait par bouton (`_liens_actions`), peint ensuite par
-# `_dessiner_liens_actions` — `reset_size()` d'abord, la largeur des boutons
-# varie avec leur texte (compétences grisées « (n) », objets « ×N »).
-#
-# Point B RÉEL depuis la livraison « Bone UI » (Christophe, 17/09/2026) :
-# le trait de chaque bouton vise l'un des deux os d'ancrage du squelette
-# (SpriteSpinePersonnage.OS_ANCRE_* — épée pour Attaquer, ceinture pour
-# Objet ; Défendre et Compétences retombent sur l'ancre procédurale, voir plus
-# haut), chacun un point FIXE (là où le personnage porte
-# réellement son arme/sa ceinture), ce qui rend la seconde moitié du trait
-# (coude → point B) diagonale pour de vrai. Repli sur l'ancienne ancre
-# procédurale (fraction de largeur, à la hauteur du bouton) si l'os est
-# absent (export sans la livraison, runtime spine-godot manquant,
-# placeholder EnergyBoule).
-#
-# Les boutons encadrent le combattant dont c'est le TOUR (`acteur` ; l'avatar
-# par défaut). Si une colonne sortirait de l'écran (allié du fond, collé au
-# bord), tous les boutons passent de l'autre côté.
-func _disposer_actions_deux_colonnes(boutons: Array, acteur: CtbCombattant = null) -> void:
+# Surbrillance d'un bouton (celui d'où part le sous-menu ouvert, GIF) : il
+# garde son style « survol » (halo) tant que son menu est ouvert.
+func _poser_surbrillance(b: Button, on: bool) -> void:
+	b.add_theme_stylebox_override("normal",
+			CombatUiSkin._style_bouton("survol" if on else "normal"))
+
+# Place chaque bouton visible à SA place du GIF autour de l'acteur (table
+# DISPOSITION_ACTIONS, en multiples de sa hauteur rendue) et calcule son trait.
+# Un bouton qui sortirait de l'écran y est ramené (allié collé au bord).
+func _disposer_actions(acteur: CtbCombattant) -> void:
 	_liens_actions.clear()
-	if boutons.is_empty() or _sol == null or _sol.size.x <= 0.0:
+	if _sol == null or _sol.size.x <= 0.0 or not _pieds.has(acteur):
 		if _rangee_boutons != null:
 			_rangee_boutons.queue_redraw()
 		return
-	var avatar := acteur if acteur != null else moteur.avatar()
-	var pied: Vector2 = _pieds.get(avatar,
-			Vector2(_sol.size.x * SOL_X_JOUEUR, _sol.size.y * SOL_Y_FRAC))
-	var hauteur := ORBE_TAILLE.y
-	var largeur := ORBE_TAILLE.x
-	var sprite: SpriteSpinePersonnage = _sprites.get(avatar)
-	var ancre_attaque := Vector2.ZERO
-	var ancre_objet := Vector2.ZERO
+	var pied: Vector2 = _pieds[acteur]
+	var h := ORBE_TAILLE.y
+	var sprite: SpriteSpinePersonnage = _sprites.get(acteur)
+	var ancres := {}
 	if sprite != null:
-		var h := sprite.hauteur_rendue_px()
-		if h > 0.0:
-			hauteur = h
-		var l := sprite.largeur_rendue_px()
-		if l > 0.0:
-			largeur = l
-		ancre_attaque = sprite.position_os(SpriteSpinePersonnage.OS_ANCRE_ATTAQUE)
-		ancre_objet = sprite.position_os(SpriteSpinePersonnage.OS_ANCRE_OBJET)
-	var haut := pied.y - hauteur * ACTIONS_HAUT_FRAC
-	var bas := pied.y - hauteur * ACTIONS_BAS_FRAC
-	var n := boutons.size()
-	var larg_max := 0.0
-	for b: Control in boutons:
-		b.reset_size()
-		larg_max = maxf(larg_max, b.size.x)
-	var deport := largeur * 0.5 + ACTIONS_MARGE_PX
-	var gauche_ok := pied.x - deport - larg_max * 0.5 >= ACTIONS_MARGE_ECRAN_PX
-	var droite_ok := pied.x + deport + larg_max * 0.5 <= _sol.size.x - ACTIONS_MARGE_ECRAN_PX
-	# Hauteur tirée de l'index GLOBAL (pas d'un compteur par colonne) : les
-	# deux colonnes échantillonnent des crans ALTERNÉS sur le même étalement
-	# vertical, donc se décalent naturellement l'une par rapport à l'autre —
-	# la symétrie miroir (mêmes hauteurs des deux côtés) ne suit PAS le
-	# mockup, où les colonnes sont visiblement décalées (retour Rhend).
-	for i in n:
-		var a_droite := i % 2 == 1
-		if not gauche_ok:
-			a_droite = true
-		elif not droite_ok:
-			a_droite = false
-		var t := 0.5 if n == 1 else float(i) / float(n - 1)
-		var y := lerpf(haut, bas, t)
-		var x := pied.x + (1.0 if a_droite else -1.0) * deport
-		var b: Control = boutons[i]
-		var centre := Vector2(x, y)
+		if sprite.hauteur_rendue_px() > 0.0:
+			h = sprite.hauteur_rendue_px()
+		ancres["attaquer"] = sprite.position_os(SpriteSpinePersonnage.OS_ANCRE_ATTAQUE)
+		ancres["objet"] = sprite.position_os(SpriteSpinePersonnage.OS_ANCRE_OBJET)
+	var par_cle := {"attaquer": _btn_attaquer, "defendre": _btn_defendre,
+			"objet": _btn_objet, "capacite": _btn_capacite, "mod": _btn_mod}
+	for cle: String in DISPOSITION_ACTIONS:
+		var b: Button = par_cle[cle]
+		if not b.visible:
+			continue
+		var places: Array = DISPOSITION_ACTIONS[cle]
+		b.size = TAILLE_BOUTON_ACTION
+		var centre := pied + (places[0] as Vector2) * h
+		centre.x = clampf(centre.x, ACTIONS_MARGE_ECRAN_PX + b.size.x * 0.5,
+				_sol.size.x - ACTIONS_MARGE_ECRAN_PX - b.size.x * 0.5)
 		b.position = centre - b.size * 0.5
-		var bord_x := centre.x - b.size.x * 0.5 if a_droite else centre.x + b.size.x * 0.5
-		# Seuls Attaquer et Objet ont un os ; les autres → ZERO = ancre de repli.
-		var ancre := Vector2.ZERO
-		if b == _btn_attaquer:
-			ancre = ancre_attaque
-		elif b == _btn_objet:
-			ancre = ancre_objet
-		var arrivee := ancre
-		if ancre == Vector2.ZERO:
-			var ancre_x := pied.x + (1.0 if a_droite else -1.0) * largeur * LIEN_ANCRE_FRAC
-			arrivee = Vector2(ancre_x, y)
-		_liens_actions.append({
-			"depart": Vector2(bord_x, y), "arrivee": arrivee, "a_droite": a_droite,
-		})
+		var arrivee: Vector2 = ancres.get(cle, Vector2.ZERO)
+		if arrivee == Vector2.ZERO:
+			arrivee = pied + (places[1] as Vector2) * h
+		# Trait du GIF : souligne le bouton depuis son bord EXTÉRIEUR, déborde
+		# un peu côté héros, puis part en diagonale vers le corps.
+		var vers_heros := signf(arrivee.x - centre.x)
+		if vers_heros == 0.0:
+			vers_heros = 1.0
+		var y := b.position.y + b.size.y + LIEN_SOUS_BOUTON_PX
+		var depart := Vector2(centre.x - vers_heros * b.size.x * 0.5, y)
+		var coude := Vector2(centre.x + vers_heros * (b.size.x * 0.5 + LIEN_DEBORD_PX), y)
+		_liens_actions.append({"depart": depart, "coude": coude, "arrivee": arrivee,
+				"bouton": b})
 	if _rangee_boutons != null:
 		_rangee_boutons.queue_redraw()
 
-# Coude horizontal → diagonal → petit cercle creux (langage visuel de
-# UI_Combat_Cyber_Line.png, dont la COULEUR vient de CombatUiSkin.
-# couleur_lien — mais dont la GÉOMÉTRIE est procédurale : un angle figé ne se
-# stretch pas vers une cible arbitraire). Le pas horizontal du coude est
-# borné à la moitié du trajet : jamais de dépassement de l'ancre, même sur un
-# personnage/bouton très rapprochés.
 func _dessiner_liens_actions() -> void:
 	if _rangee_boutons == null or _liens_actions.is_empty():
 		return
 	var couleur := CombatUiSkin.couleur_lien()
 	for lien: Dictionary in _liens_actions:
+		var b: Control = lien.get("bouton")
+		if b != null and is_instance_valid(b) and not b.visible:
+			continue   # bouton masqué (sous-menu ou panneau MOD ouvert) : son trait aussi
 		var depart: Vector2 = lien["depart"]
+		var coude: Vector2 = lien["coude"]
 		var arrivee: Vector2 = lien["arrivee"]
-		var dx := arrivee.x - depart.x
-		var pas := clampf(absf(dx) * 0.5, 0.0, LIEN_COUDE_PX)
-		var coude := Vector2(depart.x + signf(dx) * pas, depart.y)
 		_rangee_boutons.draw_line(depart, coude, couleur, LIEN_EPAISSEUR_PX, true)
 		_rangee_boutons.draw_line(coude, arrivee, couleur, LIEN_EPAISSEUR_PX, true)
 		_rangee_boutons.draw_arc(arrivee, LIEN_RAYON_NOEUD_PX, 0.0, TAU, 16, couleur,
 				LIEN_EPAISSEUR_PX, true)
 
+# Garde commune des boutons : une activation joueur doit être ouverte (un
+# press programmatique hors tour ne fait rien).
+func _tour_joueur_ouvert() -> bool:
+	return _btn_attaquer.visible or (_liste_bouton != null and _liste_bouton.visible) \
+			or _btn_mod.visible
+
+# ─── Sous-menus (GIF : « < / ATTACK / ») ─────────────────────
+
 func _sur_attaquer() -> void:
-	if not _btn_attaquer.visible:
-		return   # pas d'activation joueur ouverte (press programmatique hors tour)
-	_objet_en_attente = null
-	_competence_en_attente = null
-	var vivants: Array[CtbCombattant] = _ennemis_vivants()
-	if vivants.size() <= 1:
-		_valider_action({"type": Enums.ActionCtb.ATTAQUER,
-				"cible": vivants[0] if vivants.size() == 1 else null})
-		return
-	_montrer_choix_cibles(vivants)
+	if _tour_joueur_ouvert():
+		_ouvrir_liste(_btn_attaquer, Translations.T("ctb.attaquer"),
+				_entrees_attaque(_acteur_ou_avatar()))
 
-# Compétence exposée en bouton (« Attaque critique ») : même parcours que
-# l'attaque — coup direct s'il ne reste qu'une cible, sinon mode ciblage
-# (`_competence_en_attente` est lue par `_sur_cible_cliquee`).
-func _sur_competence(comp: CompetenceCtbData) -> void:
-	if not _btn_attaquer.visible:
-		return
-	_objet_en_attente = null
-	_competence_en_attente = null
-	if not comp.cible_requise():
-		_valider_action({"type": Enums.ActionCtb.COMPETENCE, "competence": comp})
-		return
-	var vivants: Array[CtbCombattant] = _ennemis_vivants()
-	if vivants.size() <= 1:
-		_valider_action({"type": Enums.ActionCtb.COMPETENCE, "competence": comp,
-				"cible": vivants[0] if vivants.size() == 1 else null})
-		return
-	_competence_en_attente = comp
-	_montrer_choix_cibles(vivants)
+func _sur_capacite() -> void:
+	if _tour_joueur_ouvert() and not _btn_capacite.disabled:
+		_ouvrir_liste(_btn_capacite, Translations.T("ctb.capacite"),
+				_entrees_capacite(_acteur_ou_avatar()))
 
-# Mode ciblage (attaque, compétence ou objet ciblé) : l'ennemi se choisit
-# À LA SOURIS — clic sur son personnage DANS LA SCÈNE (zone + réticule or)
-# ou sur sa carte. Plus de boutons nominatifs (retour Rhend 07/2026) :
-# seule l'invite et Annuler restent dans la rangée du bas.
-func _montrer_choix_cibles(_vivants: Array[CtbCombattant]) -> void:
-	UIHelpers.clear_children_now(_rangee_cibles)
-	var invite := ExpeStyle.label_mono(
-			Translations.T("ctb.choisir_cible"), 12, UIColors.SELECTION_GOLD)
-	invite.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_rangee_cibles.add_child(invite)
-	var annuler := CombatUiSkin.bouton(Translations.T("ctb.annuler"), 13, Vector2(0, 34))
-	annuler.pressed.connect(func() -> void:
-		_objet_en_attente = null
-		_competence_en_attente = null
-		UIHelpers.clear_children_now(_rangee_cibles)
-		_mettre_cibles_en_avant(false)
-		_repositionner_bandeaux())
-	_rangee_cibles.add_child(annuler)
-	_mettre_cibles_en_avant(true)
-	AudioManager.play_sfx("ui_select", -10.0)
-	_repositionner_bandeaux()
-
-# Choix d'un objet (chantier 7) : liste de l'inventaire (doublons regroupés
-# « ×n »), puis cible si l'effet en demande une.
 func _sur_objet() -> void:
-	if _btn_objet == null or not _btn_objet.visible or _btn_objet.disabled:
-		return
-	_objet_en_attente = null
-	_competence_en_attente = null   # une compétence en cours de ciblage est abandonnée
-	UIHelpers.clear_children_now(_rangee_cibles)
-	_rangee_cibles.add_child(ExpeStyle.label_mono(
-			Translations.T("ctb.choisir_objet"), 12, UIColors.CYBER_TEXTE_MUTED))
-	var inv: Array = inventaire_fournisseur.call()
+	if _tour_joueur_ouvert() and not _btn_objet.disabled:
+		_ouvrir_liste(_btn_objet, Translations.T("ctb.objet"), _entrees_objet())
+
+# Block (GIF) = Défendre : pas de sous-menu, l'action part tout de suite.
+func _sur_defendre() -> void:
+	if _tour_joueur_ouvert():
+		_valider_action({"type": Enums.ActionCtb.DEFENDRE})
+
+func _acteur_ou_avatar() -> CtbCombattant:
+	return _acteur_actif if _acteur_actif != null and _acteur_actif.est_joueur() \
+			else moteur.avatar()
+
+# Attaque : l'attaque de base, puis les compétences OFFENSIVES du combattant.
+func _entrees_attaque(cb: CtbCombattant) -> Array:
+	var atk := cb.stat_finale("atk")
+	var entrees: Array = [{
+		"nom": Translations.T("ctb.attaque_base"),
+		"info": "%s : %d" % [Translations.T("ctb.stats.dmg"), int(roundf(atk))],
+		"desc": Translations.T("ctb.attaque_base_desc"),
+		"jauge": Translations.T("ctb.liste.pret"),
+		"points": 0, "pleins": 0, "dispo": true,
+		"donnee": {"type": Enums.ActionCtb.ATTAQUER},
+	}]
+	for comp: CompetenceCtbData in cb.data.competences:
+		if comp.effet != Enums.EffetCompetence.ATTAQUE_MULT:
+			continue
+		var info := "%s : %d   %s : %d" % [Translations.T("ctb.stats.dmg"),
+				int(roundf(atk * comp.valeur)), Translations.T("ctb.liste.recharge"), comp.cooldown]
+		if comp.crit_garanti:
+			info += "   " + Translations.T("ctb.liste.crit_garanti")
+		entrees.append(_entree_competence(cb, comp, info))
+	return entrees
+
+# Capacité : les compétences NON offensives (soins…).
+func _entrees_capacite(cb: CtbCombattant) -> Array:
+	var entrees: Array = []
+	if cb == null:
+		return entrees
+	for comp: CompetenceCtbData in cb.data.competences:
+		if comp.effet == Enums.EffetCompetence.ATTAQUE_MULT:
+			continue
+		var info := "%s : %d %%   %s : %d" % [Translations.T("ctb.liste.soin"),
+				int(roundf(comp.valeur * 100.0)), Translations.T("ctb.liste.recharge"), comp.cooldown]
+		entrees.append(_entree_competence(cb, comp, info))
+	return entrees
+
+func _entree_competence(cb: CtbCombattant, comp: CompetenceCtbData, info: String) -> Dictionary:
+	var pret := cb.competence_prete(comp)
+	var restant := cb.cooldown_restant(comp)
+	var points := mini(comp.cooldown, 3)
+	return {
+		"nom": Translations.resource_name(comp, comp.id),
+		"info": info,
+		"desc": comp.lore_en if GameSettings.language == "en" and comp.lore_en != "" else comp.lore_fr,
+		"jauge": Translations.T("ctb.liste.pret") if pret
+				else Translations.T("ctb.liste.dans") % restant,
+		"points": points,
+		"pleins": points if pret else clampi(points - restant, 0, points),
+		"dispo": pret,
+		"donnee": {"type": Enums.ActionCtb.COMPETENCE, "competence": comp},
+	}
+
+# Objet : l'inventaire de run, doublons regroupés « ×n ».
+func _entrees_objet() -> Array:
+	var inv: Array = inventaire_fournisseur.call() if inventaire_fournisseur.is_valid() else []
 	var groupes: Dictionary = {}   # id → {"objet": ConsommableData, "n": int}
+	var ordre: Array[String] = []
 	for o: ConsommableData in inv:
 		if not groupes.has(o.id):
 			groupes[o.id] = {"objet": o, "n": 0}
+			ordre.append(o.id)
 		groupes[o.id]["n"] += 1
-	for id: String in groupes:
-		var grp: Dictionary = groupes[id]
-		var objet := grp["objet"] as ConsommableData
-		var nom := Translations.resource_name(objet, objet.id)
-		var b := CombatUiSkin.bouton(
-				nom if int(grp["n"]) == 1 else "%s ×%d" % [nom, int(grp["n"])],
-				13, Vector2(0, 34))
-		b.pressed.connect(_sur_objet_choisi.bind(objet))
-		_rangee_cibles.add_child(b)
-	var annuler := CombatUiSkin.bouton(Translations.T("ctb.annuler"), 13, Vector2(0, 34))
-	annuler.pressed.connect(func() -> void:
-		UIHelpers.clear_children_now(_rangee_cibles)
-		_repositionner_bandeaux())
-	_rangee_cibles.add_child(annuler)
+	var entrees: Array = []
+	for id in ordre:
+		var objet := groupes[id]["objet"] as ConsommableData
+		entrees.append({
+			"nom": Translations.resource_name(objet, objet.id),
+			"info": "", "desc": "",
+			"jauge": "×%d" % int(groupes[id]["n"]),
+			"points": 0, "pleins": 0, "dispo": true,
+			"donnee": {"type": Enums.ActionCtb.OBJET, "objet": objet},
+		})
+	return entrees
+
+# Le sous-menu remplace le panneau héros ; seul le bouton qui l'a ouvert reste
+# (en surbrillance) ; tout le monde sauf l'acteur passe dans l'ombre (GIF).
+func _ouvrir_liste(bouton: Button, titre: String, entrees: Array) -> void:
+	_fermer_liste()
+	_fermer_panneau_mod()
+	_action_ciblee = {}
+	_mettre_cibles_en_avant(false)
+	for b in _boutons_action():
+		b.visible = b == bouton
+	_poser_surbrillance(bouton, true)
+	_liste_bouton = bouton
+	_rangee_boutons.queue_redraw()
+	_liste = CombatPanneauListe.creer(titre, entrees)
+	_liste.retour.connect(_sur_liste_retour)
+	_liste.survol.connect(_sur_liste_survol)
+	_liste.choisi.connect(_sur_liste_choisi)
+	add_child(_liste)
+	move_child(_liste, _panneau_stats.get_index() + 1)
+	_repositionner_panel_stats()
 	AudioManager.play_sfx("ui_select", -10.0)
-	_repositionner_bandeaux()
+	_entrer_phase(Phase.MENU)
 
-func _sur_objet_choisi(objet: ConsommableData) -> void:
-	if not _btn_attaquer.visible:
+func _fermer_liste() -> void:
+	if is_instance_valid(_liste):
+		_liste.queue_free()
+	_liste = null
+	if _liste_bouton != null:
+		_poser_surbrillance(_liste_bouton, false)
+	_liste_bouton = null
+
+# « < » : retour à l'éventail complet.
+func _sur_liste_retour() -> void:
+	_montrer_actions(true, _acteur_ou_avatar())
+
+# Survol d'une entrée (GIF : survoler « Shoot » éclaire les cibles
+# possibles) — aperçu du ciblage tant que rien n'est encore choisi.
+func _sur_liste_survol(e: Dictionary) -> void:
+	if not _action_ciblee.is_empty():
 		return
-	if not objet.cible_requise():
-		_valider_action({"type": Enums.ActionCtb.OBJET, "objet": objet})
+	if not e.is_empty() and _action_demande_cible(e.get("donnee", {})):
+		_entrer_phase(Phase.CIBLAGE)
+	else:
+		_entrer_phase(Phase.MENU)
+
+func _sur_liste_choisi(e: Dictionary) -> void:
+	var action: Dictionary = (e.get("donnee", {}) as Dictionary).duplicate()
+	if not _action_demande_cible(action):
+		_valider_action(action)
 		return
-	var vivants: Array[CtbCombattant] = _ennemis_vivants()
+	var vivants := _ennemis_vivants()
 	if vivants.size() <= 1:
-		_valider_action({"type": Enums.ActionCtb.OBJET, "objet": objet,
-				"cible": vivants[0] if vivants.size() == 1 else null})
+		action["cible"] = vivants[0] if vivants.size() == 1 else null
+		_valider_action(action)
 		return
-	_objet_en_attente = objet
-	_montrer_choix_cibles(vivants)
+	_action_ciblee = action
+	_mettre_cibles_en_avant(true)
+	_entrer_phase(Phase.CIBLAGE)
 
+func _action_demande_cible(action: Dictionary) -> bool:
+	match int(action.get("type", -1)):
+		Enums.ActionCtb.ATTAQUER:
+			return true
+		Enums.ActionCtb.COMPETENCE:
+			return (action["competence"] as CompetenceCtbData).cible_requise()
+		Enums.ActionCtb.OBJET:
+			return (action["objet"] as ConsommableData).cible_requise()
+	return false
+
+# ─── MOD et pause ────────────────────────────────────────────
+
+# Bouton MOD : ouvre/ferme le panneau de choix (GIF « Modul », au style du
+# panneau Héros du QG). Pendant qu'il est ouvert, seul MOD reste à l'écran.
+func _sur_mod() -> void:
+	if not _btn_mod.visible:
+		return
+	if is_instance_valid(_panneau_mod):
+		_fermer_panneau_mod()
+		return
+	_fermer_liste()
+	_action_ciblee = {}
+	_mettre_cibles_en_avant(false)
+	for b in _boutons_action():
+		b.visible = b == _btn_mod
+	_poser_surbrillance(_btn_mod, true)
+	_rangee_boutons.queue_redraw()
+	_panneau_mod = CombatPanneauMod.new()
+	_panneau_mod.mod_choisi.connect(func(_m: ModData) -> void: _rafraichir_tout())
+	_panneau_mod.ferme.connect(_sur_panneau_mod_ferme)
+	add_child(_panneau_mod)
+	# Sous les FX, le voile et la pause ; au-dessus des boutons d'action.
+	move_child(_panneau_mod, _rangee_boutons.get_index() + 1)
+
+func _fermer_panneau_mod() -> void:
+	if is_instance_valid(_panneau_mod):
+		_panneau_mod.fermer()
+
+func _sur_panneau_mod_ferme() -> void:
+	_panneau_mod = null
+	_poser_surbrillance(_btn_mod, false)
+	# Toujours au tour du joueur : l'éventail complet revient.
+	if _btn_mod.visible:
+		_montrer_actions(true, _acteur_ou_avatar())
+
+# Pause ouverte/fermée : l'horloge de fin de geste (`_fin_geste_ms`, en temps
+# RÉEL) est décalée de la durée de la pause — sinon la boucle croirait le geste
+# fini alors que l'animation, elle, était figée.
+func _sur_pause(ouvert: bool) -> void:
+	if ouvert:
+		_pause_debut_ms = Time.get_ticks_msec()
+	elif _fin_geste_ms > 0:
+		_fin_geste_ms += Time.get_ticks_msec() - _pause_debut_ms
+
+# ─── Ciblage ─────────────────────────────────────────────────
+
+# Clic sur un ennemi : valide l'action qui attend sa cible (rien sinon —
+# retour Rhend 14/10/2026 : seul le mode ciblage valide).
 func _sur_cible_cliquee(cible: CtbCombattant) -> void:
-	# Clic sur une unité SANS action choisie au préalable (Attaquer/Objet) : rien
-	# ne se passe (retour Rhend 14/10/2026) — seul le mode ciblage valide.
-	if not _ciblage_actif or not _btn_attaquer.visible or not cible.est_vivant():
+	if not _ciblage_actif or _action_ciblee.is_empty() or not cible.est_vivant():
 		return
 	_ennemi_inspecte = cible   # tenu pendant la résolution du coup
-	if _competence_en_attente != null:
-		_valider_action({"type": Enums.ActionCtb.COMPETENCE,
-				"competence": _competence_en_attente, "cible": cible})
-		return
-	if _objet_en_attente != null:
-		_valider_action({"type": Enums.ActionCtb.OBJET, "objet": _objet_en_attente,
-				"cible": cible})
-		return
-	_valider_action({"type": Enums.ActionCtb.ATTAQUER, "cible": cible})
+	var action := _action_ciblee.duplicate()
+	action["cible"] = cible
+	_valider_action(action)
 
 func _valider_action(action: Dictionary) -> void:
-	_ennemi_survole = null   # cible choisie : le surlignage collant est levé
+	_ennemi_survole = null
 	AudioManager.play_sfx("ui_select", -8.0)
 	# Objet : l'inventaire (chez l'appelant) est décrémenté AU MOMENT où
 	# l'action est validée — le moteur reste agnostique.
 	if int(action.get("type", -1)) == Enums.ActionCtb.OBJET \
 			and sur_objet_utilise.is_valid():
 		sur_objet_utilise.call(action["objet"])
-	_objet_en_attente = null
-	_competence_en_attente = null
+	_action_ciblee = {}
 	_action_en_attente = action
 	_action_choisie.emit()
 
 func _mettre_cibles_en_avant(on: bool) -> void:
 	_ciblage_actif = on
-	# L'anneau or « ciblable » vit dans la scène (_dessiner_sol) — plus de
-	# liseré dupliqué sur une carte depuis que le HUD par combattant a quitté
-	# la colonne latérale (chantier UI_Concept2).
 	# Zones de clic de la scène : STOP seulement en mode ciblage ; hors
-	# ciblage elles restent PASS (le survol alimente le panneau de stats
-	# ennemi, le clic est de toute façon ignoré par `_sur_cible_cliquee`).
+	# ciblage elles restent PASS (le survol montre le panneau ennemi, le clic
+	# est ignoré par `_sur_cible_cliquee`).
 	for cb: CtbCombattant in _zones_cible:
 		(_zones_cible[cb] as Control).mouse_filter = Control.MOUSE_FILTER_STOP \
 				if on and cb.est_vivant() else (Control.MOUSE_FILTER_PASS \
@@ -1369,40 +1454,196 @@ func _mettre_cibles_en_avant(on: bool) -> void:
 	if _sol != null:
 		_sol.queue_redraw()
 
-# Zone de clic d'un ennemi : clic gauche = choisir cette cible
-# (_sur_cible_cliquee ignore hors mode ciblage — seule garde nécessaire).
 func _sur_zone_input(ev: InputEvent, cb: CtbCombattant) -> void:
 	if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and ev.pressed:
-		# Clic gauche = SÉLECTION à tout moment (le panneau de stats ennemi le
-		# montre), qu'on soit en ciblage ou non ; en ciblage il valide aussi.
-		if cb.est_vivant():
-			_ennemi_inspecte = cb
-			_rafraichir_panel_ennemi()
 		_sur_cible_cliquee(cb)
 
-# Liseré de 2 px autour de la silhouette : BLEU = l'allié dont c'est le tour
-# d'initiative, ROUGE = l'ennemi surligné (son tour, sinon le dernier survolé).
-func _maj_contours() -> void:
-	var rouge := _ennemi_surligne()
-	for cb: CtbCombattant in _sprites:
-		var spr := _sprites[cb] as SpriteSpinePersonnage
-		if cb.est_joueur():
-			spr.definir_contour(cb == _acteur_actif and cb.est_vivant(),
-					UIColors.CONTOUR_TOUR_ALLIE, 2.0)
-		else:
-			spr.definir_contour(cb == rouge and cb.est_vivant(),
-					UIColors.CONTOUR_SURVOL_ENNEMI, 2.0)
-
+# Survol d'un ennemi : son panneau (bas-droite) s'affiche TANT QU'IL EST SOUS
+# la souris (GIF), et en ciblage il prend la teinte cyan.
 func _sur_zone_survol(cb: CtbCombattant, actif: bool) -> void:
 	if actif:
 		_ennemi_survole = cb
-	_rafraichir_panel_ennemi()
-	if actif:
 		_cible_survolee = cb
-	elif _cible_survolee == cb:
-		_cible_survolee = null
+	else:
+		if _ennemi_survole == cb:
+			_ennemi_survole = null
+		if _cible_survolee == cb:
+			_cible_survolee = null
+	_rafraichir_panel_ennemi()
+	if _phase == Phase.CIBLAGE:
+		_entrer_phase(Phase.CIBLAGE)
+
+# ─── Phases du tour : chrome, barres, éclairage (GIF) ────────
+
+func _entrer_phase(p: Phase) -> void:
+	_phase = p
+	_appliquer_chrome()
+	_appliquer_barres()
+	# La cinématique pose ses PROPRES teintes (fantômes) : relancer ici un
+	# fondu d'éclairage l'écraserait (il dure plus longtemps que l'entrée).
+	if p != Phase.CINEMATIQUE:
+		_calculer_lumieres()
+		_appliquer_lumieres()
 	if _sol != null:
 		_sol.queue_redraw()
+
+# Montre/masque un élément de chrome avec un fondu court (instantané sans
+# délais — tests).
+func _montrer(n: CanvasItem, on: bool) -> void:
+	if n == null or not is_instance_valid(n):
+		return
+	var t: Tween = _tweens_chrome.get(n)
+	if t != null and t.is_valid():
+		t.kill()
+	if facteur_delais <= 0.0 or not is_inside_tree():
+		n.visible = on
+		n.modulate.a = 1.0 if on else 0.0
+		return
+	if on:
+		if not n.visible:
+			n.modulate.a = 0.0
+		n.visible = true
+	elif not n.visible:
+		return
+	t = create_tween()
+	t.tween_property(n, "modulate:a", 1.0 if on else 0.0, DUREE_CHROME_S)
+	if not on:
+		t.tween_callback(func() -> void: n.visible = false)
+	_tweens_chrome[n] = t
+
+# Chrome visible selon la phase (GIF) : rien pendant le splash, le bandeau de
+# tour et la cinématique ; panneau héros au choix du joueur, remplacé par le
+# sous-menu ; panneau ennemi au survol ou au tour ennemi ; bandeau « / NOM / »
+# à l'exécution.
+func _appliquer_chrome() -> void:
+	if _panneau_stats == null:
+		return
+	var p := _phase
+	var scene_nue := p == Phase.INTRO or p == Phase.CINEMATIQUE
+	for n: CanvasItem in [_panneau_file, _jauge_menace]:
+		_montrer(n, not scene_nue)
+	if _menu_pause != null:
+		_menu_pause.montrer_bouton(not scene_nue)
+		_menu_pause.modulate.a = 0.45 if p == Phase.EXECUTION else 1.0
+	_montrer(_panneau_stats, p == Phase.COMMANDE)
+	_montrer(_liste, p == Phase.MENU or p == Phase.CIBLAGE)
+	var ennemi := _ennemi_affiche()
+	_montrer(_panneau_stats_ennemi, ennemi != null and (p == Phase.ENNEMI
+			or p == Phase.COMMANDE or p == Phase.MENU or p == Phase.CIBLAGE))
+	_montrer(_bandeau_action, p == Phase.EXECUTION)
+
+# Barres de PV sous les pieds (GIF) : toutes pendant le choix du joueur ;
+# celles de l'acteur et de sa cible quand l'action du JOUEUR part ; aucune au
+# tour ennemi ni pendant la cinématique.
+func _appliquer_barres() -> void:
+	for cb: CtbCombattant in _cartes:
+		var on := false
+		match _phase:
+			Phase.COMMANDE, Phase.MENU, Phase.CIBLAGE:
+				on = true
+			Phase.EXECUTION:
+				on = _acteur_actif != null and _acteur_actif.est_joueur() \
+						and (cb == _acteur_actif or cb == _cible_execution)
+		(_cartes[cb] as CarteCombattantCtb).montrer_barre(on)
+
+# Barre de la CIBLE d'un coup ou d'un soin (hors cinématique) : elle montre la
+# part de PV emportée.
+func _montrer_barre_de(cb: CtbCombattant) -> void:
+	var carte: CarteCombattantCtb = _cartes.get(cb)
+	if carte != null and _phase != Phase.CINEMATIQUE:
+		carte.montrer_barre(true)
+
+# Éclairage de chaque combattant selon la phase (voir Lumiere) + chevrons.
+func _calculer_lumieres() -> void:
+	_lumieres.clear()
+	_chevrons.clear()
+	var acteur := _acteur_actif
+	for cb: CtbCombattant in moteur.combattants:
+		var l := Lumiere.NORMALE
+		match _phase:
+			Phase.MENU:
+				l = Lumiere.NORMALE if cb == acteur else Lumiere.SOMBRE
+			Phase.CIBLAGE:
+				if cb == acteur:
+					l = Lumiere.NORMALE
+				elif not cb.est_joueur() and cb.est_vivant():
+					l = Lumiere.CIBLE_ALLIEE if cb == _cible_survolee else Lumiere.NORMALE
+					_chevrons[cb] = CHEVRON_CIBLE_ALLIE
+				else:
+					l = Lumiere.SOMBRE
+			Phase.EXECUTION:
+				if cb == acteur:
+					l = Lumiere.NORMALE
+				elif cb == _cible_execution:
+					var par_ennemi := acteur != null and not acteur.est_joueur()
+					l = Lumiere.CIBLE_ENNEMIE if par_ennemi else Lumiere.NORMALE
+					if par_ennemi:
+						_chevrons[cb] = CHEVRON_CIBLE_ENNEMI
+				else:
+					l = Lumiere.SOMBRE
+		_lumieres[cb] = l
+
+# Pose la teinte de chaque personnage (fondu court ; `instantane` après une
+# reconstruction). La cinématique gère ses propres teintes (fantômes) : rien
+# ici tant qu'elle joue.
+func _appliquer_lumieres(instantane := false) -> void:
+	if not _duel_masques.is_empty():
+		return
+	for cb: CtbCombattant in moteur.combattants:
+		var n := _noeud_bataille(cb)
+		if n == null or not cb.est_vivant():
+			continue
+		var c: Color = TEINTES_LUMIERE[_lumieres.get(cb, Lumiere.NORMALE)]
+		c.a = n.modulate.a
+		if instantane or facteur_delais <= 0.0 or not is_inside_tree():
+			n.modulate = c
+		else:
+			create_tween().tween_property(n, "modulate", c, DUREE_LUMIERE_S)
+
+# Bandeau « / NOM / » de l'action qui part (GIF : bas-gauche cyan pour le
+# joueur, bas-droite rouge pour l'ennemi), au chrome des panneaux de camp.
+func _poser_bandeau_action(acteur: CtbCombattant, nom: String) -> void:
+	if is_instance_valid(_bandeau_action):
+		_bandeau_action.queue_free()
+	var joueur := acteur.est_joueur()
+	var p := PanelContainer.new()
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_theme_stylebox_override("panel", CombatUiSkin.style_panneau_carte(joueur, true))
+	p.size = BANDEAU_ACTION_TAILLE
+	p.position = Vector2(0.0 if joueur else size.x - BANDEAU_ACTION_TAILLE.x,
+			size.y - BANDEAU_ACTION_TAILLE.y - BANDEAU_ACTION_BAS_PX)
+	var lbl := ExpeStyle.label_mono("/ %s /" % nom.to_upper(), BANDEAU_ACTION_POLICE,
+			CombatUiSkin.couleur_lien().lightened(0.2) if joueur
+			else UIColors.COMBAT_ACCENT_ENNEMI.lightened(0.15))
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	p.add_child(lbl)
+	p.visible = false
+	add_child(p)
+	move_child(p, _rangee_boutons.get_index())
+	_bandeau_action = p
+
+func _nom_action(action: Dictionary) -> String:
+	match int(action.get("type", -1)):
+		Enums.ActionCtb.DEFENDRE:
+			return Translations.T("ctb.defendre")
+		Enums.ActionCtb.COMPETENCE:
+			var comp := action["competence"] as CompetenceCtbData
+			return Translations.resource_name(comp, comp.id)
+		Enums.ActionCtb.OBJET:
+			var objet := action["objet"] as ConsommableData
+			return Translations.resource_name(objet, objet.id)
+	return Translations.T("ctb.attaque_base")
+
+# Temps fort entre le choix d'une action et son exécution (GIF : « / SHOOT / »,
+# « / REPAIR / ») : bandeau, acteur et cible seuls éclairés, chevron rouge
+# sur la cible d'un ennemi. Sans délais (tests) : passage immédiat.
+func _annoncer_action(acteur: CtbCombattant, action: Dictionary) -> void:
+	var cible: CtbCombattant = action.get("cible")
+	_cible_execution = cible
+	_poser_bandeau_action(acteur, _nom_action(action))
+	_entrer_phase(Phase.EXECUTION)
+	await _pause(DUREE_ANNONCE_ACTION_S)
 
 func _ennemis_vivants() -> Array[CtbCombattant]:
 	var out: Array[CtbCombattant] = []
@@ -1431,7 +1672,7 @@ func _rafraichir_tout() -> void:
 func _rafraichir_file() -> void:
 	UIHelpers.clear_children_now(_file_box)
 	var predits := _ordre_file()
-	var surligne := _ennemi_surligne()
+	var surligne: CtbCombattant = _ennemi_affiche()   # ennemi qui joue ou survolé : ses puces prennent le halo
 	for i in predits.size():
 		var cb: CtbCombattant = predits[i]
 		var chip := PanelContainer.new()
@@ -1442,7 +1683,7 @@ func _rafraichir_file() -> void:
 		# Cadre RÉEL de Christophe (Turn_back/Border), halo (Aura) sur la TÊTE
 		# de file et sur les puces de l'ennemi surligné en scène — avec deux
 		# WorkBot identiques, c'est le seul moyen de savoir lequel joue quand.
-		var en_avant := i == 0 or cb == surligne
+		var en_avant: bool = i == 0 or cb == surligne
 		chip.add_theme_stylebox_override("panel",
 				CombatUiSkin.style_chip_tour(cb.est_joueur(), en_avant))
 		# Plus une activation est lointaine, plus sa puce s'estompe.
@@ -1472,7 +1713,7 @@ func _rafraichir_file() -> void:
 			chip.add_child(lbl)
 		_file_box.add_child(chip)
 	if _lbl_tour != null:
-		_lbl_tour.text = Translations.T("ctb.tour_compteur") % moteur.nb_activations
+		_lbl_tour.text = Translations.T("ctb.tour_compteur") % moteur.tour
 	_repositionner_panneau_file()
 
 # Ordre affiché par la file : le combattant QUI JOUE en tête (s'il y en a un),
@@ -1486,6 +1727,10 @@ func _ordre_file() -> Array[CtbCombattant]:
 
 func _marquer_actif(c: CtbCombattant) -> void:
 	_acteur_actif = c
+	_cible_execution = null
+	if is_instance_valid(_bandeau_action):
+		_bandeau_action.queue_free()
+	_bandeau_action = null
 	_rafraichir_file()   # la tête de file suit le combattant qui joue
 	if c != null and c.est_joueur():
 		# Allié actif : son panneau (bas-gauche) le suit.
@@ -1493,13 +1738,31 @@ func _marquer_actif(c: CtbCombattant) -> void:
 		if _panneau_stats != null:
 			_panneau_stats.definir_combattant(c)
 	elif c != null:
-		_ennemi_inspecte = c   # tour d'un ennemi : le panneau (rouge) le suit
-		_ennemi_survole = null  # son tour prend le surlignage rouge
-	_rafraichir_panel_ennemi()   # met aussi les contours à jour
-	# Le halo « c'est ton tour » vit sur l'ombre portée (CombatOmbrePortee).
-	# Le contour coloré (bleu allié / rouge ennemi) est posé par `_maj_contours`.
+		_ennemi_inspecte = c
+		_ennemi_survole = null
+	# Anneau au sol du combattant dont c'est le tour (GIF : cyan pour un allié,
+	# rouge pour un ennemi) ; l'ennemi actif fait un PAS EN AVANT (agrandi).
 	for cb: CtbCombattant in _ombres:
-		(_ombres[cb] as CombatOmbrePortee).definir_actif(cb == c)
+		(_ombres[cb] as CombatOmbrePortee).definir_actif(cb == c,
+				ANNEAU_ACTIF_ALLIE if cb.est_joueur() else ANNEAU_ACTIF_ENNEMI)
+	for cb: CtbCombattant in moteur.combattants:
+		var n := _noeud_bataille(cb)
+		if n == null or not _echelles_base.has(cb):
+			continue
+		var base: Vector2 = _echelles_base[cb]
+		var cible_echelle := base * (ACTIF_ENNEMI_ECHELLE
+				if cb == c and not cb.est_joueur() else 1.0)
+		if facteur_delais <= 0.0 or not is_inside_tree():
+			n.scale = cible_echelle
+		else:
+			create_tween().tween_property(n, "scale", cible_echelle, DUREE_PAS_ACTIF_S) \
+					.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	if c != null and not c.est_joueur():
+		_entrer_phase(Phase.ENNEMI)
+	else:
+		_rafraichir_panel_ennemi()
+	if _sol != null:
+		_sol.queue_redraw()   # anneau au sol du nouvel acteur
 
 # ─── Retours visuels (signal structuré du moteur) ────────────
 
@@ -1533,7 +1796,7 @@ func _duel_interrompre() -> void:
 		_duel_acteurs = []
 		_rafraichir_orbes()   # réapplique le fondu différé d'un vaincu du duel
 
-# Zoom-DUEL (toute attaque, des deux camps — recette dans `DuelZoomFx`) :
+# Zoom-DUEL (attaque du joueur seulement — recette dans `DuelZoomFx`) :
 # glissement simultané des deux personnages vers le centre + punch-in de la
 # scène, tenue le temps du coup, puis retour aux emplacements. Crit = zoom
 # plus marqué.
@@ -1551,7 +1814,7 @@ func _duel_attaque(att: CtbCombattant, cible: CtbCombattant, crit: bool,
 	var noeud_cib := _noeud_bataille(cible)
 	if noeud_att == null or noeud_cib == null:
 		return false
-	var centre := Vector2(_sol.size.x * 0.5, _sol.size.y * SOL_Y_FRAC)
+	var centre := Vector2(_sol.size.x * 0.5, _sol.size.y * PIEDS_Y_FRAC)
 	# Point regardé : le centre de l'écran en mêlée (les deux corps y viennent),
 	# le MILIEU du couple tireur/cible en tir — personne ne bouge, et pivoter
 	# sur la seule cible pousserait le tireur hors cadre quand elle est loin.
@@ -1602,49 +1865,76 @@ func _duel_fin() -> void:
 	_duel_acteurs = []
 	_rafraichir_orbes()
 
-# Ambiance du duel (retour Rhend 14/10/2026) : les combattants qui ne
-# participent PAS à l'attaque s'effacent le temps du coup, et le pourtour de
-# l'écran plonge dans une brume noire pour concentrer le regard. Même
+# Ambiance du duel = la CINÉMATIQUE du coup (GIF « Tour_Allier », image 7 —
+# supersède l'effacement des non-acteurs du 14/10/2026) : tout le chrome
+# disparaît (phase CINEMATIQUE), des bandes noires entrent en haut et en bas,
+# les non-acteurs deviennent des FANTÔMES rouges translucides (leurs ombres et
+# toutes les barres s'effacent), la brume de bordure assombrit le décor. Même
 # chronologie que `DuelZoomFx` (entrée, tenue, sortie) — mêmes constantes.
 func _duel_ambiance_jouer(att: CtbCombattant, cible: CtbCombattant,
 		attente_s: float) -> void:
 	_duel_ambiance_couper()
 	var f := facteur_delais
+	_phase_avant_cine = _phase
+	_entrer_phase(Phase.CINEMATIQUE)
+	var fantomes: Array[CanvasItem] = []
 	for cb: CtbCombattant in moteur.combattants:
+		var carte: CanvasItem = _cartes.get(cb)
+		if carte != null:
+			_duel_masques.append(carte)
 		if cb == att or cb == cible or not cb.est_vivant():
 			continue
-		for n in [_noeud_bataille(cb), _ombres.get(cb), _cartes.get(cb)]:
-			if n != null:
-				_duel_masques.append(n)
+		var noeud := _noeud_bataille(cb)
+		if noeud != null:
+			fantomes.append(noeud)
+		var ombre: CanvasItem = _ombres.get(cb)
+		if ombre != null:
+			_duel_masques.append(ombre)
+	_duel_fantomes = fantomes
 	var tw := create_tween()
 	_duel_fx_tween = tw
-	var premier := true
+	tw.set_parallel(true)
 	for n: CanvasItem in _duel_masques:
-		if not premier:
-			tw.parallel()
 		tw.tween_property(n, "modulate:a", 0.0, DuelZoomFx.DUREE_IN * f)
-		premier = false
+	for n: CanvasItem in fantomes:
+		tw.tween_property(n, "modulate", TEINTE_FANTOME, DuelZoomFx.DUREE_IN * f)
+	tw.tween_method(_regler_bandes_cine, 0.0, 1.0, DuelZoomFx.DUREE_IN * f)
 	if _brume_duel != null:
 		_brume_duel.visible = true
-		if not premier:
-			tw.parallel()
 		tw.tween_method(_regler_brume, 0.0, 1.0, DuelZoomFx.DUREE_IN * f)
+	tw.set_parallel(false)
 	tw.tween_interval(attente_s)
 	tw.tween_interval(DuelZoomFx.TENUE * f)
 	tw.tween_callback(_duel_relacher)
-	premier = true
-	for n: CanvasItem in _duel_masques:
-		if not premier:
-			tw.parallel()
-		tw.tween_property(n, "modulate:a", 1.0, DuelZoomFx.DUREE_OUT * f)
-		premier = false
-	if premier:
-		tw.tween_interval(DuelZoomFx.DUREE_OUT * f)   # pas de masque : tenir la durée du dézoom
+	tw.set_parallel(true)
+	tw.tween_method(_regler_bandes_cine, 1.0, 0.0, DuelZoomFx.DUREE_OUT * f)
+	for n: CanvasItem in fantomes:
+		var cb := _combattant_de(n)
+		var c: Color = TEINTES_LUMIERE[_lumieres.get(cb, Lumiere.NORMALE)]
+		tw.tween_property(n, "modulate", c, DuelZoomFx.DUREE_OUT * f)
+	tw.set_parallel(false)
 	# La brume RESTE pendant tout le dézoom et ne s'efface qu'une fois celui-ci
 	# fini (retour Rhend 14/10/2026) — fondu court, après coup.
 	if _brume_duel != null:
 		tw.tween_method(_regler_brume, 1.0, 0.0, FONDU_BRUME_S * f)
 	tw.finished.connect(_duel_ambiance_couper)
+
+func _combattant_de(n: CanvasItem) -> CtbCombattant:
+	for cb: CtbCombattant in moteur.combattants:
+		if _noeud_bataille(cb) == n:
+			return cb
+	return null
+
+# Bandes noires de la cinématique : `t` = 0 (absentes) → 1 (pleine hauteur).
+func _regler_bandes_cine(t: float) -> void:
+	if _bandes_cine.size() < 2:
+		return
+	var haut := size.y * BANDE_CINE_HAUT_FRAC * t
+	var bas := size.y * BANDE_CINE_BAS_FRAC * t
+	_bandes_cine[0].offset_top = 0.0
+	_bandes_cine[0].offset_bottom = haut
+	_bandes_cine[1].offset_top = -bas
+	_bandes_cine[1].offset_bottom = 0.0
 
 # Fin de la tenue : l'attaquant, resté sur la dernière image de son geste
 # (épée au sol), reprend sa pose de repos — au moment du dézoom, pas avant.
@@ -1657,19 +1947,27 @@ func _regler_brume(v: float) -> void:
 	if _brume_duel != null:
 		(_brume_duel.material as ShaderMaterial).set_shader_parameter("intensite", v)
 
-# Coupe net l'ambiance : non-acteurs réaffichés, brume éteinte.
+# Coupe net la cinématique : ombres et barres réaffichées, fantômes rendus à
+# leur éclairage, bandes et brume retirées, chrome de la phase d'avant.
 func _duel_ambiance_couper() -> void:
 	if _duel_fx_tween != null and _duel_fx_tween.is_valid():
 		_duel_fx_tween.kill()
 	_duel_fx_tween = null
 	_duel_relacher()
+	var etait_cine := not _duel_masques.is_empty() or not _duel_fantomes.is_empty()
 	for n in _duel_masques:
 		if is_instance_valid(n):
 			(n as CanvasItem).modulate.a = 1.0
 	_duel_masques.clear()
+	_duel_fantomes.clear()
+	_regler_bandes_cine(0.0)
 	if _brume_duel != null:
 		_regler_brume(0.0)
 		_brume_duel.visible = false
+	if etait_cine and _phase == Phase.CINEMATIQUE:
+		_entrer_phase(_phase_avant_cine)
+	elif etait_cine:
+		_appliquer_lumieres(true)
 
 # Replace l'attaquant à son rang d'origine dans `_sol` une fois le duel fini
 # (ou interrompu) — le z-order ne doit servir que le temps du geste, jamais
@@ -1687,6 +1985,10 @@ func _sur_evenement(e: Dictionary) -> void:
 	if not is_inside_tree():
 		return
 	match str(e.get("type", "")):
+		"tour":
+			# Nouveau tour : annoncé par la boucle AVANT la prochaine activation
+			# (jamais au milieu de l'action qui vient de le clore).
+			_tour_a_annoncer = true
 		"attaque":
 			# Sprites Spine : l'attaquant joue son GESTE (Attack_CaC, ou
 			# Attack_Shoot quand la compétence est un tir), la cible joue Hit
@@ -1713,13 +2015,15 @@ func _sur_evenement(e: Dictionary) -> void:
 			#                  image : le temps de LIRE le chiffre ;
 			#   5. RETOUR    — dézoom et retour en place (DuelZoomFx.DUREE_OUT),
 			#                  puis la brume se lève.
-			# Mise en scène de duel pour LES DEUX CAMPS (retour Rhend
-			# 11/11/2026 — supersède « activations ennemies sobres ») : sans
-			# convergence, le lance-flammes du FlameBot crachait dans le vide
-			# à mi-écran de sa cible. Un TIR ne fait converger personne : le
-			# zoom se recentre sur le couple tireur/cible.
+			# Mise en scène de duel UNIQUEMENT sur l'attaque du joueur —
+			# les activations ennemies restent sobres (retour Rhend). Un TIR
+			# ne fait converger personne : le zoom se recentre sur la cible.
 			var attaquant := e["attaquant"] as CtbCombattant
 			var avance := DUEL_DELAI_GESTE * facteur_delais
+			# Mise en scène de duel pour LES DEUX CAMPS (Rhend 11/11/2026, commit
+			# dev 5ade0c0 ; GIF « Tour_Ennemis » : le tour ennemi a aussi sa
+			# cinématique) — sans convergence, le lance-flammes du FlameBot
+			# crachait dans le vide à mi-écran de sa cible.
 			var duel := _duel_attaque(attaquant, cible, bool(e["crit"]), not a_distance, avance)
 			if not duel:
 				avance = 0.0
@@ -1729,7 +2033,7 @@ func _sur_evenement(e: Dictionary) -> void:
 			# La boucle n'ouvre pas l'activation suivante avant la fin du geste.
 			_fin_geste_ms = Time.get_ticks_msec() + int((avance + duree_geste) * 1000.0)
 			if avance > 0.0:
-				get_tree().create_timer(avance).timeout.connect(
+				get_tree().create_timer(avance, false).timeout.connect(
 						_lancer_geste.bind(sprite_att, a_distance, duel))
 			else:
 				_lancer_geste(sprite_att, a_distance, duel)
@@ -1740,7 +2044,7 @@ func _sur_evenement(e: Dictionary) -> void:
 				delai = avance + sprite_att.delai_impact(a_distance)
 			if delai > 0.0:
 				_impacts_en_attente.append(cible)
-				get_tree().create_timer(delai).timeout.connect(_impact_differe.bind(e))
+				get_tree().create_timer(delai, false).timeout.connect(_impact_differe.bind(e))
 			else:
 				_resoudre_impact(e)
 		"tick_statut":
@@ -1764,6 +2068,7 @@ func _sur_evenement(e: Dictionary) -> void:
 					"✦ %s" % Translations.resource_name(comp, comp.id), DEGATS_FX.Style.INFO,
 					UIColors.CYBER_ACCENT_2, 16)
 		"soin":
+			_montrer_barre_de(e["cible"] as CtbCombattant)
 			_flotter(e["cible"] as CtbCombattant,
 					"+%d" % int(roundf(float(e["soin"]))), DEGATS_FX.Style.SOIN,
 					UIColors.HEAL_COLOR, 26)
@@ -1795,6 +2100,7 @@ func _lancer_geste(sprite_att: SpriteSpinePersonnage, a_distance: bool, tenir: b
 # n'y a ni sprite ni délai (placeholder, tests headless).
 func _resoudre_impact(e: Dictionary) -> void:
 	var cible := e["cible"] as CtbCombattant
+	_montrer_barre_de(cible)   # la traînée part une image plus tard (_rafraichir_tout)
 	var sprite_cible: SpriteSpinePersonnage = _sprites.get(cible)
 	if sprite_cible != null:
 		if bool(e["mort"]):
@@ -1860,7 +2166,7 @@ func _geler_contact(sprites: Array, duree: float) -> void:
 			figes.append(s as SpriteSpinePersonnage)
 	if figes.is_empty():
 		return
-	get_tree().create_timer(duree).timeout.connect(func() -> void:
+	get_tree().create_timer(duree, false).timeout.connect(func() -> void:
 		for s in figes:
 			if is_instance_valid(s):
 				s.figer(false))
@@ -1898,6 +2204,12 @@ func _hauteur_visuelle(cb: CtbCombattant) -> float:
 	if is_instance_valid(spr) and spr.hauteur_rendue_px() > 0.0:
 		return spr.hauteur_rendue_px()
 	return ORBE_TAILLE.y
+
+func _largeur_visuelle(cb: CtbCombattant) -> float:
+	var spr: SpriteSpinePersonnage = _sprites.get(cb)
+	if is_instance_valid(spr) and spr.largeur_rendue_px() > 0.0:
+		return spr.largeur_rendue_px()
+	return ORBE_TAILLE.x
 
 # Point situé `hauteur_px` au-dessus des PIEDS du combattant, à l'aplomb de son
 # axe, dans l'espace de la couche FX. Part de la position RÉELLE du nœud (il
@@ -1965,6 +2277,28 @@ func _intro() -> void:
 	visuel.queue_free()
 	_voile.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	UIHelpers.clear_children_now(_voile_contenu)
+	_rafraichir_tout()   # file, panneaux : déjà remplis, prêts sous le bandeau de tour
+	await _annoncer_tour()
+
+# Bandeau « Tour : N » (maquette 2 de Christophe, livraison 01/12/2026) : temps
+# fort après le splash, puis à CHAQUE nouveau tour (`CtbMoteur.tour` — +1 quand
+# tous les vivants ont joué), même compteur que le pied de la file
+# d'initiative. Rien en `facteur_delais = 0` (tests).
+func _annoncer_tour() -> void:
+	if facteur_delais <= 0.0 or not is_inside_tree():
+		return
+	_marquer_actif(null)
+	_entrer_phase(Phase.INTRO)   # GIF : la scène nue, seul le bandeau
+	var bandeau := CombatUiSkin.bandeau_tour(
+			Translations.T("ctb.tour_compteur") % moteur.tour)
+	bandeau.modulate.a = 0.0
+	add_child(bandeau)
+	var tw := create_tween()
+	tw.tween_property(bandeau, "modulate:a", 1.0, DUREE_FONDU_BANDEAU_TOUR_S)
+	tw.tween_interval(DUREE_BANDEAU_TOUR_S * facteur_delais)
+	tw.tween_property(bandeau, "modulate:a", 0.0, DUREE_FONDU_BANDEAU_TOUR_S)
+	await tw.finished
+	bandeau.queue_free()
 
 # Fin de bataille : l'issue s'affiche AVANT le retour à la carte ;
 # clic pour continuer (fermeture immédiate si facteur_delais = 0 — tests).
@@ -2044,4 +2378,4 @@ func _pause(secondes: float) -> void:
 	if facteur_delais <= 0.0:
 		await get_tree().process_frame
 	else:
-		await get_tree().create_timer(secondes * facteur_delais).timeout
+		await get_tree().create_timer(secondes * facteur_delais, false).timeout

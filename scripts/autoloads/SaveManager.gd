@@ -374,6 +374,11 @@ func sauvegarder_maintenant() -> void:
 func suspendre_ecritures() -> void:
 	_suspendue = true
 
+# Vrai pendant une expédition — l'UI s'en sert pour griser « Sauvegarder »
+# (menu pause du combat) au lieu de laisser croire à une écriture.
+func ecritures_suspendues() -> bool:
+	return _suspendue
+
 # Reprise des écritures à la fin de la run. `flush` : true = sortie normale
 # (la progression accumulée pendant la run — dirty conservé — est écrite
 # immédiatement) ; false = Game Over (l'état va être rechargé, rien à écrire).

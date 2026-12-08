@@ -4,9 +4,17 @@
 # foi : plus de carte en colonne latérale, un mini-HUD ancré au personnage).
 #
 # Contenu : pills de statut compactes (garde, DoT — mêmes données qu'avant,
-# juste rétrécies). La barre de PV a été retirée le 14/10/2026 (les PV vivent
-# dans `CombatPanneauStats`). Pas de nom : le nom vit aussi dans
-# `CombatPanneauStats`, pas ici.
+# juste rétrécies) au-dessus d'une barre de PV FINE. Pas de nom : le nom vit
+# dans `CombatPanneauStats`, pas ici.
+#
+# Barre de PV : retirée le 14/10/2026, REMISE le 08/12/2026 (retour Rhend, GIF
+# « Tour_Allier »/« Tour_Ennemis » de Christophe) sous une autre forme :
+#   • sans chiffres — la valeur exacte reste dans `CombatPanneauStats` ;
+#   • TRAÎNÉE claire : la part perdue s'efface après un court délai, le coup se
+#     lit à la taille de ce qui disparaît ; un soin remonte en glissant ;
+#   • visible SEULEMENT quand elle sert (`montrer_barre`, piloté par
+#     CombatCtbUi) : toutes pendant que le joueur choisit son action, aucune
+#     au tour ennemi, celle de la cible quand un coup ou un soin la touche.
 #
 # Ni clic ni survol : le ciblage à la souris (anneau or + réticule) est DÉJÀ
 # peint dans la scène par `CombatCtbUi._dessiner_sol`, et le halo « c'est ton
@@ -21,9 +29,24 @@
 class_name CarteCombattantCtb
 extends VBoxContainer
 
+const LARGEUR_BARRE_PX := 92.0
+const HAUTEUR_BARRE_PX := 9.0
+const TRAINEE_DELAI_S := 0.30    # la part perdue reste lisible avant de fondre
+const TRAINEE_DUREE_S := 0.45
+const SOIN_DUREE_S := 0.35
+const FONDU_BARRE_S := 0.15
+
 var cb: CtbCombattant
 
 var _pills: HFlowContainer
+var _cadre_barre: Control
+var _barre_pv: TextureProgressBar
+var _trainee: TextureProgressBar
+var _frac_affichee := -1.0   # < 0 : jamais posée (pas d'animation au premier affichage)
+var _tween_pv: Tween = null
+var _tween_fondu: Tween = null
+var _icone_mod: TextureRect = null
+const TAILLE_ICONE_MOD := 16.0
 
 # Nom d'affichage localisé d'un combattant CTB — TOUJOURS via Translations
 # (les champs nom_affichage_* de la ressource, l'id en secours).
@@ -43,10 +66,51 @@ func _init(combattant: CtbCombattant) -> void:
 	_pills.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_pills)
 
-	# Barre de PV SUPPRIMÉE sous les pieds (retour Rhend 14/10/2026) : le
-	# panneau de stats du bas (`CombatPanneauStats`) porte désormais les PV.
-	# Reste ici les pills de statut/garde, et le point d'ancrage des dégâts.
+	# Barre : deux TextureProgressBar superposées — la TRAÎNÉE (fond + blanc)
+	# dessous, la barre réelle (remplissage + liseré de camp de Christophe)
+	# par-dessus, sans fond pour laisser voir la traînée.
+	_cadre_barre = Control.new()
+	_cadre_barre.custom_minimum_size = Vector2(LARGEUR_BARRE_PX, HAUTEUR_BARRE_PX)
+	_cadre_barre.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_cadre_barre.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_cadre_barre.modulate.a = 0.0   # cachée tant que CombatCtbUi ne la montre pas
+	add_child(_cadre_barre)
+	_trainee = CombatUiSkin.barre_pv(cb.est_joueur())
+	_trainee.texture_progress = CombatUiSkin.texture_blanche()
+	_trainee.tint_progress = Color(1.0, 1.0, 1.0, 0.85)
+	_trainee.texture_over = null
+	_barre_pv = CombatUiSkin.barre_pv(cb.est_joueur())
+	_barre_pv.texture_under = null
+	for b: TextureProgressBar in [_trainee, _barre_pv]:
+		b.custom_minimum_size = Vector2.ZERO
+		b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_cadre_barre.add_child(b)
+	# Icône du MOD actif à GAUCHE de la barre (GIF : l'épée d'Annihilator sous
+	# le héros) — camp joueur seulement, aucun ennemi n'a de MOD à ce jour.
+	if cb.est_joueur():
+		_icone_mod = TextureRect.new()
+		_icone_mod.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		_icone_mod.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		_icone_mod.size = Vector2.ONE * TAILLE_ICONE_MOD
+		_icone_mod.position = Vector2(-TAILLE_ICONE_MOD - 4.0,
+				(HAUTEUR_BARRE_PX - TAILLE_ICONE_MOD) * 0.5)
+		_icone_mod.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_cadre_barre.add_child(_icone_mod)
 	rafraichir()
+
+# Montre/cache la barre de PV (fondu court) — décision de CombatCtbUi, qui sait
+# quelle phase du combat se joue. Un mort ne la remontre jamais.
+func montrer_barre(on: bool) -> void:
+	on = on and cb.est_vivant()
+	var cible := 1.0 if on else 0.0
+	if _tween_fondu != null and _tween_fondu.is_valid():
+		_tween_fondu.kill()
+	if not is_inside_tree() or is_equal_approx(_cadre_barre.modulate.a, cible):
+		_cadre_barre.modulate.a = cible
+		return
+	_tween_fondu = create_tween()
+	_tween_fondu.tween_property(_cadre_barre, "modulate:a", cible, FONDU_BARRE_S)
 
 # Centre le widget au-dessus du point « pied » (même point que l'ombre
 # portée) — appelé par CombatCtbUi._placer_orbes() à chaque disposition.
@@ -63,11 +127,15 @@ func definir_position(pied: Vector2, decalage_bas_px: float = 0.0) -> void:
 func centre_fx() -> Vector2:
 	return global_position + Vector2(size.x * 0.5, 0.0)
 
-# Relit l'état du combattant : barre + valeurs de PV (couleur par fraction),
+# Relit l'état du combattant : barre de PV (perte → traînée, soin → glissement),
 # pills de statuts regroupées par type (stacks ×N, durée max restante en
 # activations), pill de garde si en défense, grisé si mort.
 func rafraichir() -> void:
 	modulate = Color(1, 1, 1, 1.0) if cb.est_vivant() else Color(0.45, 0.45, 0.45, 0.75)
+	_poser_pv(clampf(cb.pv / maxf(cb.stat_finale("pv_max"), 0.001), 0.0, 1.0))
+	if _icone_mod != null:
+		var mod := CombatPanneauMod.mod_actif()
+		_icone_mod.texture = mod.icone_allie if mod != null else null
 
 	UIHelpers.clear_children_now(_pills)
 	if cb.en_defense:
@@ -86,6 +154,30 @@ func rafraichir() -> void:
 		var nom := Translations.resource_name(sd, sd.id)
 		_pills.add_child(_pill("☠ %s ×%d (%d)" % [nom, int(grp["n"]), int(grp["restant"])],
 				UIColors.POISON))
+
+func _poser_pv(frac: float) -> void:
+	if is_equal_approx(frac, _frac_affichee):
+		return
+	var avant := _frac_affichee
+	_frac_affichee = frac
+	if _tween_pv != null and _tween_pv.is_valid():
+		_tween_pv.kill()
+	if avant < 0.0 or not is_inside_tree():
+		_barre_pv.value = frac
+		_trainee.value = frac
+		return
+	_tween_pv = create_tween()
+	if frac < avant:
+		# Perte : la barre tombe d'un coup, la traînée suit après un temps.
+		_barre_pv.value = frac
+		_tween_pv.tween_interval(TRAINEE_DELAI_S)
+		_tween_pv.tween_property(_trainee, "value", frac, TRAINEE_DUREE_S) \
+				.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	else:
+		# Soin : la barre remonte en glissant, pas de traînée.
+		_trainee.value = frac
+		_tween_pv.tween_property(_barre_pv, "value", frac, SOIN_DUREE_S) \
+				.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 func _pill(texte: String, couleur: Color) -> Control:
 	var p := PanelContainer.new()

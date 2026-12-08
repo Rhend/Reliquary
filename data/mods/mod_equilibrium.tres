@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="ModData" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/ModData.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/ui/Icone/UI_Icone_Equilibrium_Ally_WIP.png" id="2"]
+[ext_resource type="Texture2D" path="res://assets/ui/Icone/UI_Icone_Equilibrium_Ennemy_WIP.png" id="3"]
+
+[resource]
+script = ExtResource("1")
+id = "equilibrium"
+nom_affichage_fr = "Equilibrium"
+nom_affichage_en = "Equilibrium"
+stats_hausse = PackedStringArray()
+stats_baisse = PackedStringArray()
+capacites_fr = PackedStringArray()
+capacites_en = PackedStringArray()
+icone_allie = ExtResource("2")
+icone_ennemi = ExtResource("3")

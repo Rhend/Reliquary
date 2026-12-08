@@ -31,10 +31,6 @@ extends Resource
 # Critique GARANTI (ATTAQUE_MULT uniquement) : le coup est critique quel que
 # soit le jet — qui reste TIRÉ, pour ne pas décaler les suites seedées.
 @export var crit_garanti: bool = false
-# Exposée à l'écran comme BOUTON D'ACTION du combattant (`CombatCtbUi`, sous
-# « Attaquer »). Faux par défaut : depuis le 14/10/2026 l'UI ne montre plus
-# les compétences, seules celles qui le demandent ici réapparaissent.
-@export var bouton_action: bool = false
 # Cooldown en ACTIVATIONS du lanceur (0 = utilisable à chaque activation).
 @export var cooldown: int = 3
 

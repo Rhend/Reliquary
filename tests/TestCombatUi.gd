@@ -2,13 +2,17 @@ extends Node
 # Tests de l'ÉCRAN DE COMBAT CTB jouable (Rework Combat — chantier 5).
 # Headless : facteur_delais = 0 (aucune pause, fermeture sans clic), boutons
 # pressés par signal (pas de picking souris). Vérifie :
-#   • boutons Attaquer et Défendre visibles (ancre procédurale de repli pour
-#     Défendre) ; Objet TOUJOURS présent, grisé si l'inventaire est vide/absent ;
-#   • panneau de stats ennemi : défaut = premier vivant, survol prioritaire ;
+#   • éventail des GIF de Christophe (08/12/2026) : 5 boutons (Attaquer,
+#     Défendre, Objet, Capacité, MOD), un trait chacun ; Objet TOUJOURS
+#     présent, grisé si l'inventaire est vide/absent ; Capacité grisé sans
+#     compétence non offensive ;
+#   • panneau de stats ennemi : rien par défaut au tour du joueur, visible
+#     TANT QUE la souris survole un ennemi (plus de surlignage collant) ;
 #   • file d'initiative affichée : N_FILE puces, ordre = moteur.prevoir_ordre ;
 #   • annonce d'embuscade à l'ouverture ;
-#   • combat complet joué via l'UI (Défendre puis Attaquer + choix de cible),
-#     issue affichée (VICTOIRE), signal fermee(recap) émis ;
+#   • combat complet joué via l'UI (Défendre, puis Attaquer → sous-menu →
+#     attaque de base → clic sur la cible), issue affichée (VICTOIRE),
+#     signal fermee(recap) émis ;
 #   • statuts DoT visibles sur la carte du combattant (pill) ;
 #   • auto-résolution intacte (derouler_auto sans UI — le mode captures /
 #     suites existantes ne passe jamais par l'écran).
@@ -92,32 +96,30 @@ func _test_ecran_complet() -> void:
 
 	# Laisser l'intro passer et la boucle atteindre l'attente d'input joueur.
 	await _attendre_tour_joueur(ui)
-	# Défendre est de nouveau VISIBLE (13/10/2026) : sans os d'ancrage dédié il
-	# prend l'ancre procédurale de repli, voir CombatCtbUi.LIEN_ANCRE_FRAC.
-	_assert(ui._btn_attaquer.visible and ui._btn_objet != null,
-			"activation joueur : seuls Attaquer et Objet sont proposés")
-	_assert(ui._liens_actions.size() >= 2,
-			"un trait par action visible (Attaquer, Objet)",
+	# Éventail du GIF : les 5 boutons (Block = Défendre, Capacity = compétences
+	# non offensives), chacun relié au personnage par son trait.
+	var visibles: Array = ui._boutons_action().filter(func(b: Button) -> bool: return b.visible)
+	_assert(visibles.size() == 5,
+			"activation joueur : éventail de 5 boutons (Attaquer, Défendre, Objet, Capacité, MOD)",
+			"visibles=%d" % visibles.size())
+	_assert(ui._liens_actions.size() == 5, "un trait par bouton visible",
 			"liens=%d" % ui._liens_actions.size())
 
-	# Panneau de stats ennemi (bas-droite) : montre un ennemi vivant par défaut,
-	# suit le survol, retombe sur le dernier inspecté, se masque sans ennemi.
-	_assert(ui._panneau_stats_ennemi != null and ui._panneau_stats_ennemi.visible,
-			"panneau de stats ennemi présent et visible")
+	# Panneau de stats ennemi (bas-droite) : RIEN par défaut au tour du joueur,
+	# l'ennemi survolé tant que la souris est dessus (GIF).
 	var ennemis: Array = ui._ennemis_vivants()
-	_assert(ennemis.size() > 0 and ui._ennemi_affiche() == ennemis[0],
-			"par défaut : le premier ennemi vivant")
+	_assert(ui._panneau_stats_ennemi != null and not ui._panneau_stats_ennemi.visible
+			and ui._ennemi_affiche() == null,
+			"tour du joueur sans survol : panneau ennemi masqué")
 	if ennemis.size() > 1:
 		ui._sur_zone_survol(ennemis[1], true)
-		_assert(ui._ennemi_affiche() == ennemis[1], "le survol prend la priorité")
-		# Surlignage COLLANT (14/10/2026) : la sortie de la souris ne retire pas
-		# le surlignage ; il part au choix d'une cible ou à un autre survol.
-		ui._sur_zone_survol(ennemis[1], false)
-		_assert(ui._ennemi_affiche() == ennemis[1], "fin de survol : le surlignage reste (collant)")
+		_assert(ui._ennemi_affiche() == ennemis[1] and ui._panneau_stats_ennemi.visible,
+				"le survol montre le panneau de l'ennemi survolé")
 		ui._sur_zone_survol(ennemis[0], true)
-		_assert(ui._ennemi_affiche() == ennemis[0], "un autre survol remplace le surlignage")
+		_assert(ui._ennemi_affiche() == ennemis[0], "un autre survol remplace le premier")
 		ui._sur_zone_survol(ennemis[0], false)
-		ui._ennemi_survole = null   # levé comme le fait _valider_action
+		_assert(ui._ennemi_affiche() == null and not ui._panneau_stats_ennemi.visible,
+				"fin de survol : le panneau disparaît (plus de surlignage collant)")
 
 	# Le héros doit être VISIBLE. Depuis la livraison « costumes », l'export de
 	# Relic n'a plus de skin « default » : un sprite construit sans apparence
@@ -131,16 +133,13 @@ func _test_ecran_complet() -> void:
 				"le héros de combat porte le geste à distance (Attack_Shoot)")
 
 	# Objet TOUJOURS présent (retour Rhend 17/09/2026) mais GRISÉ ici (aucun
-	# inventaire_fournisseur câblé sur ce ui, traité comme vide) ; Compétence
-	# reste absent (cet avatar factice n'en porte aucune).
-	var tous: Array = []
-	_boutons(ui, tous)
+	# inventaire_fournisseur câblé sur ce ui, traité comme vide) ; Capacité
+	# grisé aussi (cet avatar factice ne porte aucune compétence).
 	_assert(ui._btn_objet != null and ui._btn_objet.disabled,
 			"bouton Objet présent mais grisé (aucun inventaire câblé)")
-	var competences: Array = tous.filter(func(b: Button) -> bool:
-		return b.text.to_lower().contains("compétence"))
-	_assert(competences.is_empty(), "aucun bouton Compétence dans l'écran",
-			str(competences.map(func(b: Button) -> String: return b.text)))
+	_assert(ui._btn_capacite.disabled, "bouton Capacité grisé (aucune compétence)")
+	_assert(ui._entrees_attaque(av).size() == 1,
+			"sous-menu Attaquer : l'attaque de base seule (aucune compétence)")
 
 	# File d'initiative compacte : N_FILE puces, ordre = prevoir_ordre. Les
 	# combattants factices d'ici ("gob_1"…) n'ont pas d'entrée au registre
@@ -161,34 +160,40 @@ func _test_ecran_complet() -> void:
 	_assert(ordre_ok, "ordre affiché de la file = acteur + moteur.prevoir_ordre (N=%d)"
 			% CombatCtbUi.N_FILE)
 
-	# Tour 1 : DÉFENDRE via le bouton (joué synchrone sur le signal pressed).
-	ui._valider_action({"type": Enums.ActionCtb.DEFENDRE})
+	# Tour 1 : DÉFENDRE via son bouton.
+	# Bouton Block du GIF : pas de sous-menu, l'action part après le bandeau
+	# « / NOM / » (`_annoncer_action`) — d'où l'attente avant de lire le moteur.
+	ui._btn_defendre.pressed.emit()
+	await _frames(4)
 	_assert("\n".join(m.journal).contains("se met en garde"),
-			"action Défendre jouée (plus de bouton, 14/10/2026) (garde posée au journal du moteur)")
+			"action Défendre jouée via son bouton (garde posée au journal du moteur)")
 	_assert(av.en_defense or m.nb_activations >= 2,
 			"garde visible (ou déjà expirée à sa prochaine activation)")
 	await _frames(4)
 	print("\n[TEST] Écran de combat — combat complet joué à la main")
-	# Jouer jusqu'à la victoire : Attaquer, cible = clic sur l'ennemi (le
-	# ciblage se fait À LA SOURIS dans la scène — plus de boutons nominatifs,
-	# retour Rhend 07/2026 ; ici simulé par un appel direct au handler, la
-	# carte de combattant n'émettant plus de signal de clic — UI_Concept2).
+	# Jouer jusqu'à la victoire : Attaquer ouvre le sous-menu « / ATTAQUER / »,
+	# l'attaque de base y est choisie, puis la cible = clic sur l'ennemi dans la
+	# scène (simulé par un appel direct au handler des zones de clic).
 	var garde_fou := 0
 	var ciblage_verifie := false
+	var sous_menu_verifie := false
 	while not m.termine and garde_fou < 400:
 		garde_fou += 1
-		if ui._btn_attaquer.visible:
+		if ui._btn_attaquer.visible and not is_instance_valid(ui._liste):
 			ui._btn_attaquer.pressed.emit()
+			if not sous_menu_verifie:
+				sous_menu_verifie = true
+				_assert(is_instance_valid(ui._liste) and ui._liste.entrees().size() == 1,
+						"Attaquer ouvre le sous-menu (attaque de base)")
+				_assert(ui._boutons_action().filter(func(b: Button) -> bool:
+						return b.visible).size() == 1,
+						"sous-menu ouvert : seul le bouton Attaquer reste à l'écran")
+			ui._liste.selectionner(0)
 			await _frames(1)
 			# Plusieurs ennemis vivants → mode ciblage : cliquer le premier.
 			if ui._ciblage_actif:
 				if not ciblage_verifie:
 					ciblage_verifie = true
-					var restes: Array = []
-					_boutons(ui._rangee_cibles, restes)
-					_assert(restes.size() == 1
-							and restes[0].text == Translations.T("ctb.annuler"),
-							"mode ciblage : Annuler seul — plus de boutons nominatifs")
 					_assert(ui._zones_cible.values().any(func(z: Control) -> bool:
 							return z.mouse_filter == Control.MOUSE_FILTER_STOP),
 							"zones de clic de la scène ACTIVES en mode ciblage")
@@ -297,18 +302,15 @@ func _test_bouton_objet() -> void:
 	_assert(ui._btn_objet != null and ui._btn_objet.text == Translations.T("ctb.objet")
 			and not ui._btn_objet.disabled,
 			"inventaire non vide : le bouton Objet EXISTE et n'est pas grisé")
-	# Utiliser la bombe : bouton Objet → bouton de l'objet (1 ennemi → direct).
+	# Utiliser la bombe : bouton Objet → sous-menu « / OBJET / » → la bombe
+	# (1 ennemi → coup direct, pas de ciblage).
 	var pv_avant := gob.pv
 	ui._btn_objet.pressed.emit()
+	var propose := is_instance_valid(ui._liste) and ui._liste.entrees().size() == 1
+	_assert(propose, "Objet ouvre le sous-menu avec l'objet de l'inventaire")
+	if propose:
+		ui._liste.selectionner(0)
 	await _frames(1)
-	var boutons_objets: Array = []
-	_boutons(ui._rangee_cibles, boutons_objets)
-	var presse := false
-	for b: Button in boutons_objets:
-		if b.text != Translations.T("ctb.annuler") and not presse:
-			b.pressed.emit()
-			presse = true
-	_assert(presse, "un bouton d'objet était proposé (rangée de choix)")
 	_assert(absf((pv_avant - gob.pv) - 50.0) < 0.001,
 			"Bombe jouée via l'UI : 50 dégâts (DEF 40 ignorée)",
 			"delta=%.1f" % (pv_avant - gob.pv))
@@ -325,6 +327,7 @@ func _test_bouton_objet() -> void:
 	# Terminer le combat proprement (pas de boucle UI abandonnée en attente).
 	gob.pv = 1.0
 	ui._btn_attaquer.pressed.emit()
+	ui._liste.selectionner(0)
 	await _frames(8)
 	_assert(m.termine and m.victoire_joueur, "combat terminé proprement (victoire)")
 	ui.queue_free()

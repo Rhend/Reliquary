@@ -238,6 +238,7 @@ func _traiter_combat() -> void:
 			func() -> void:
 				_combat_ui = null
 				_rafraichir())
+	_combat_ui.sauvegarde_permise = false   # outil dev : jamais d'écriture (menu pause)
 	add_child(_combat_ui)
 	chargement.queue_free()
 

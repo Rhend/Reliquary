@@ -214,6 +214,7 @@ func _lancer_duel() -> void:
 	_combat_ui.previsu_genre_heros = _idx_genre
 	_combat_ui.previsu_genre_allies = 1   # les deux alliées de test : Relic femme
 	_combat_ui.previsu_palier_ennemi = _idx_palier
+	_combat_ui.sauvegarde_permise = false   # vitrine : jamais d'écriture (menu pause)
 	# Rejouer un duel frais après victoire/défaite/clic de sortie : la
 	# vitrine reste sur la MÊME créature/le même palier, prête à rejouer —
 	# jamais un retour au QG (elle n'a pas de flux de jeu à fermer).

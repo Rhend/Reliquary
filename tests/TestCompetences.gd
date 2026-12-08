@@ -221,26 +221,34 @@ func _dernier_attaque(vus: Array[Dictionary]) -> Dictionary:
 			return vus[i]
 	return {}
 
-# ─── 6. Écran de combat : aucune action sans os d'ancrage ────
+# ─── 6. Écran de combat : compétences rangées dans les sous-menus ────
 
 func _test_ui() -> void:
-	print("\n[6] Écran de combat : seules Attaquer et Objet apparaissent")
+	print("\n[6] Écran de combat : éventail fixe, compétences dans les sous-menus")
 	get_tree().root.size = Vector2i(1280, 720)
 	var m := _moteur(1.0, [_frappe(1.6, 3), _soin(0.25, 4)])
 	var ui := CombatCtbUi.new(m, false)
 	ui.facteur_delais = 0.0
 	add_child(ui)
-	await get_tree().process_frame
-	await get_tree().process_frame   # _boucle : tour du héros (VIT 100) ouvert
-	# Retour Rhend 14/10/2026 : une action reliée à aucun joint n'apparaît pas —
-	# Frappe lourde, Tir de lame, Second souffle et Défendre sont absentes
-	# de l'UI (le moteur, lui, les gère toujours : sections 1-5).
+	for _i in 300:   # _boucle : tour du héros (VIT 100) ouvert
+		if ui._btn_attaquer != null and ui._btn_attaquer.visible:
+			break
+		await get_tree().process_frame
+	# GIF de Christophe (08/12/2026) : éventail FIXE de 5 boutons (Attaquer,
+	# Défendre, Objet, Capacité, MOD). Les compétences ne créent plus de
+	# bouton : offensives sous « Attaquer », les autres sous « Capacité ».
 	var boutons: Array[Button] = []
 	for n in ui._rangee_boutons.get_children():
 		if n is Button and (n as Button).visible:
 			boutons.append(n as Button)
-	_check("2 boutons au tour du héros malgré 2 compétences (Attaquer + Objet)",
-			boutons.size() == 2)
+	_check("5 boutons au tour du héros malgré 2 compétences", boutons.size() == 5)
+	var noms_attaque: Array = ui._entrees_attaque(m.avatar()).map(
+			func(e: Dictionary) -> String: return e["nom"])
+	_check("sous-menu Attaquer = attaque de base + la compétence offensive",
+			noms_attaque.size() == 2)
+	_check("sous-menu Capacité = le soin seul", ui._entrees_capacite(m.avatar()).size() == 1)
+	_check("bouton Capacité actif (une compétence non offensive existe)",
+			not ui._btn_capacite.disabled)
 	ui.queue_free()
 	await get_tree().process_frame
 

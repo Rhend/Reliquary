@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="ModData" format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/ModData.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/ui/Icone/UI_Icone_Annihilator_Ally_WIP.png" id="2"]
+[ext_resource type="Texture2D" path="res://assets/ui/Icone/UI_Icone_Annihilator_Ennemy_WIP.png" id="3"]
+[ext_resource type="Texture2D" path="res://assets/ui/Combat/UI_Combat_Mod_Body_Annihilator.png" id="4"]
+
+[resource]
+script = ExtResource("1")
+id = "annihilator"
+nom_affichage_fr = "Annihilator"
+nom_affichage_en = "Annihilator"
+stats_hausse = PackedStringArray("dmg")
+stats_baisse = PackedStringArray("prot")
+capacites_fr = PackedStringArray("Hard Smash", "Terminate", "Berzerker", "Ravage", "Deadlock")
+capacites_en = PackedStringArray("Hard Smash", "Terminate", "Berzerker", "Ravage", "Deadlock")
+icone_allie = ExtResource("2")
+icone_ennemi = ExtResource("3")
+silhouette = ExtResource("4")

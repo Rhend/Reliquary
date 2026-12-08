@@ -25,8 +25,14 @@
 # Chantier UI_Concept2 (07/09/2026, retour Rhend « précision de l'intégration ») :
 # Panel_Separator_01/02/03 et Cyber_Line sont désormais BRANCHÉS —
 # `CombatPanneauStats` (panneau de stats bas d'écran) et les traits
-# bouton → héros de `CombatCtbUi._dessiner_liens_actions`. Reste sans usage
-# identifié : Icone_Sapiens.
+# bouton → héros de `CombatCtbUi._dessiner_liens_actions`.
+#
+# Livraison « Nouveau UI plus beau » (01/12/2026) : Panel_* redessinés
+# (2389×400, mêmes noms → repris tels quels), Arrow_3/4, Cyber_Turn, jauge
+# Menace (CombatJaugeMenace — VISUELLE seulement, valeur provisoire), pause
+# (CombatMenuPause), panneau MOD (CombatPanneauMod — UI seulement, aucune
+# mécanique) BRANCHÉS. Sans usage : Icone_Bullet (munitions — pas de
+# mécanique), Icone_Sapiens, icônes de MOD ENNEMIS (aucun ennemi n'a de MOD).
 # ============================================================
 class_name CombatUiSkin
 
@@ -87,6 +93,36 @@ const CHEVRON := preload(DOSSIER_ICONES + "UI_Icone_Arrow_1.png")
 # ── Connecteur bouton → personnage (file d'initiative + éventail d'actions).
 const CYBER_LINE := preload(DOSSIER + "UI_Combat_Cyber_Line.png")
 
+# ── Livraison « Nouveau UI plus beau » (01/12/2026, maquettes `assets/ui/
+# Concept/1..17.png` — dossier en `.gdignore`, référence seulement).
+# Flèches de stat modifiée (Arrow_3 = hausse, cyan-vert ; Arrow_4 = baisse,
+# magenta), posées après la valeur dans CombatPanneauStats (« PROT : 10 % ▲ »).
+const FLECHE_HAUSSE := preload(DOSSIER_ICONES + "UI_Icone_Arrow_3.png")
+const FLECHE_BAISSE := preload(DOSSIER_ICONES + "UI_Icone_Arrow_4.png")
+# Circuit cyan du bandeau « Turn : N » (maquette 2). Livré comme l'aile
+# GAUCHE (ses pistes coupées net sont à droite, côté texte) ; l'aile droite
+# est la même image en miroir.
+const CYBER_TURN := preload(DOSSIER + "UI_Combat_Cyber_Turn.png")
+# Jauge MENACE (haut-centre) : décagone en 4 calques de même canevas —
+# Aura (halo) → Back (fond) → Grid (segments rouges, allumés selon la
+# progression) → Face (cadre noir ajouré). Cyber_Menace = aile GAUCHE de
+# circuit rouge (même convention que Cyber_Turn).
+const MENACE_AURA := preload(DOSSIER + "UI_Combat_Menace_Aura.png")
+const MENACE_BACK := preload(DOSSIER + "UI_Combat_Menace_Back.png")
+const MENACE_GRID := preload(DOSSIER + "UI_Combat_Menace_Grid.png")
+const MENACE_FACE := preload(DOSSIER + "UI_Combat_Menace_Face.png")
+const CYBER_MENACE := preload(DOSSIER + "UI_Combat_Cyber_Menace.png")
+# Bouton pause (haut-gauche) : rond + glyphe.
+const BOUTON_PAUSE := preload(DOSSIER + "UI_Combat_Bouton_Pause.png")
+const ICONE_PAUSE := preload(DOSSIER_ICONES + "UI_Icone_Pause.png")
+# Panneau MOD (Back/Border/Aura, même canevas) + filet vertical + silhouette
+# de base (les parties propres à chaque MOD sont dans data/mods/*.tres).
+const MOD_PANEL_BACK := preload(DOSSIER + "UI_Combat_Mod_Panel.png")
+const MOD_PANEL_BORDER := preload(DOSSIER + "UI_Combat_Mod_Panel_Border.png")
+const MOD_PANEL_AURA := preload(DOSSIER + "UI_Combat_Mod_Panel_Aura.png")
+const MOD_SEPARATEUR := preload(DOSSIER + "UI_Combat_Mod_Separator.png")
+const MOD_SILHOUETTE_BASE := preload(DOSSIER + "UI_Combat_Mod_Body_Base.png")
+
 # ── Portraits par personnage (file d'initiative compacte) — livraison
 # « Turn_Icone_Ennemis » du 16/09/2026 : PAS un fichier par id de combat
 # (l'ancien contrat, jamais livré dans ce dossier) mais un fichier par
@@ -132,6 +168,73 @@ static func splash_ennemi_detecte() -> Control:
 	visuel.add_child(glyphe)
 	return visuel
 
+# Bandeau « Turn : N » (maquette 2) : texte cyan souligné en haut-centre,
+# encadré par les deux ailes de circuit `CYBER_TURN` accrochées au bord haut.
+# Cotes relevées sur la maquette ramenée à 1280×720. Couleur du texte et du
+# soulignement = celle échantillonnée sur l'asset (`couleur_lien`), pour
+# rester raccord avec les ailes si Christophe reteinte.
+const TOUR_AILE_LARGEUR_PX := 300.0
+const TOUR_AILE_ECART_PX := 134.0      # du centre de l'écran au bord intérieur d'une aile
+const TOUR_TEXTE_TAILLE := 58
+const TOUR_TEXTE_Y_PX := 52.0
+const TOUR_SOULIGNE := Vector2(262.0, 3.0)
+const TOUR_SOULIGNE_Y_PX := 136.0
+
+static func bandeau_tour(texte: String) -> Control:
+	var racine := Control.new()
+	racine.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	racine.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# Point d'ancrage nul en haut-centre : tout le reste s'y place en relatif.
+	var centre := Control.new()
+	centre.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	centre.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	racine.add_child(centre)
+	var taille_aile := Vector2(TOUR_AILE_LARGEUR_PX, TOUR_AILE_LARGEUR_PX
+			* CYBER_TURN.get_height() / CYBER_TURN.get_width())
+	for gauche: bool in [true, false]:
+		var aile := TextureRect.new()
+		aile.texture = CYBER_TURN
+		aile.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		aile.stretch_mode = TextureRect.STRETCH_SCALE
+		aile.flip_h = not gauche
+		aile.size = taille_aile
+		aile.position = Vector2(-TOUR_AILE_ECART_PX - taille_aile.x if gauche
+				else TOUR_AILE_ECART_PX, 0.0)
+		aile.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		centre.add_child(aile)
+	var couleur := couleur_lien()
+	var lbl := ExpeStyle.label_mono(texte, TOUR_TEXTE_TAILLE, couleur)
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.size = Vector2(TOUR_AILE_ECART_PX * 2.0 + 200.0, TOUR_TEXTE_TAILLE * 1.4)
+	lbl.position = Vector2(-lbl.size.x * 0.5, TOUR_TEXTE_Y_PX)
+	centre.add_child(lbl)
+	var souligne := ColorRect.new()
+	souligne.color = couleur
+	souligne.size = TOUR_SOULIGNE
+	souligne.position = Vector2(-TOUR_SOULIGNE.x * 0.5, TOUR_SOULIGNE_Y_PX)
+	souligne.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	centre.add_child(souligne)
+	return racine
+
+# Panneau MOD (et carte du menu pause) : calques Back + Aura + Border composés,
+# recadrés sur leur contenu peint comme les autres familles. Marges de contenu
+# posées par l'appelant.
+static func style_panneau_mod(avec_aura := true) -> StyleBoxTexture:
+	var couches: Array = [MOD_PANEL_AURA, MOD_PANEL_BACK, MOD_PANEL_BORDER] if avec_aura \
+			else [MOD_PANEL_BACK, MOD_PANEL_BORDER]
+	return _style_texture("panneau_mod_%s" % str(avec_aura), couches)
+
+# Lances du splash recadrées sur leur contenu (le fichier est un canevas
+# plein écran 4770×2655 où elles n'occupent qu'un coin) — emblème de la jauge
+# Menace, sous le casque `ICONE_ARTEFACT`.
+static func lances_recadrees() -> AtlasTexture:
+	if not _cache_textures.has("lances"):
+		var at := AtlasTexture.new()
+		at.atlas = INTRO_SPEAR
+		at.region = Rect2(_image_de(INTRO_SPEAR).get_used_rect())
+		_cache_textures["lances"] = at
+	return _cache_textures["lances"]
+
 # ── Curseur personnalisé (source 1032×1032 — Godot plafonne un curseur à
 # 256×256 ; redimensionné une fois, en cache).
 const CURSEUR_SOURCE := preload("res://assets/ui/UI_Cursor.png")
@@ -158,8 +261,11 @@ static func _image_de(tex: Texture2D) -> Image:
 # stats, très large et bas, contre le rectangle quasi carré d'origine), le
 # CONTENU posé dessus (marges calculées sur le Control réel) se retrouvait
 # visuellement décalé par rapport à la bordure dessinée — retour Rhend :
-# « le texte déborde ». `get_used_rect()` (calculé sur le premier calque,
-# Back) donne le rectangle réellement peint ; recadrer TOUS les calques sur
+# « le texte déborde ». `get_used_rect()` (calculé sur le premier calque —
+# Back, ou l'Aura quand elle est là : halo FLOU un peu plus grand que le fond,
+# à poser DESSOUS pour qu'il ne déborde qu'en lueur ; posé par-dessus, il
+# noyait tout en aplat cyan — corrigé 08/12/2026) donne le rectangle
+# réellement peint ; recadrer TOUS les calques sur
 # CE même rectangle (pas leur propre used_rect, qui pourrait légèrement
 # différer d'un calque à l'autre) les garde alignés entre eux.
 static func _composer(couches: Array) -> ImageTexture:
@@ -196,7 +302,7 @@ static func _style_bouton(etat: String) -> StyleBoxTexture:
 	var s: StyleBoxTexture
 	match etat:
 		"survol", "presse":
-			s = _style_texture("bouton_survol", [BOUTON_BACK, BOUTON_AURA, BOUTON_BORDER])
+			s = _style_texture("bouton_survol", [BOUTON_AURA, BOUTON_BACK, BOUTON_BORDER])
 		"desactive":
 			s = _style_texture("bouton_normal", [BOUTON_BACK, BOUTON_BORDER], 0.45)
 		_:
@@ -237,10 +343,7 @@ static func style_panneau_carte(camp_joueur: bool, actif: bool) -> StyleBoxTextu
 	var border: Texture2D = PANEL_BORDER_HERO if camp_joueur else PANEL_BORDER_ENNEMI
 	var aura: Texture2D = PANEL_AURA_HERO if camp_joueur else PANEL_AURA_ENNEMI
 	var cle := "panel_%s_%s" % [str(camp_joueur), str(actif)]
-	var couches: Array = [back]
-	if actif:
-		couches.append(aura)
-	couches.append(border)
+	var couches: Array = [aura, back, border] if actif else [back, border]
 	return _style_texture(cle, couches)
 
 # ─── Barre de PV ──────────────────────────────────────────────
@@ -269,16 +372,23 @@ static func barre_pv(camp_joueur: bool) -> TextureProgressBar:
 	b.custom_minimum_size = Vector2(0, 20)
 	return b
 
+# Texture blanche 1×1 — remplissage de la TRAÎNÉE de la barre de PV sous les
+# pieds (CarteCombattantCtb) : la part perdue reste un instant en clair
+# derrière la barre avant de s'effacer. Aucun asset livré pour cet état.
+static func texture_blanche() -> ImageTexture:
+	if not _cache_textures.has("blanc"):
+		var img := Image.create(1, 1, false, Image.FORMAT_RGBA8)
+		img.fill(Color.WHITE)
+		_cache_textures["blanc"] = ImageTexture.create_from_image(img)
+	return _cache_textures["blanc"]
+
 # ─── Cadre de la file d'initiative ────────────────────────────
 
 static func style_chip_tour(camp_joueur: bool, en_tete: bool) -> StyleBoxTexture:
 	var border: Texture2D = TOUR_BORDER_HERO if camp_joueur else TOUR_BORDER_ENNEMI
 	var aura: Texture2D = TOUR_AURA_HERO if camp_joueur else TOUR_AURA_ENNEMI
 	var cle := "tour_%s_%s" % [str(camp_joueur), str(en_tete)]
-	var couches: Array = [TOUR_BACK]
-	if en_tete:
-		couches.append(aura)
-	couches.append(border)
+	var couches: Array = [aura, TOUR_BACK, border] if en_tete else [TOUR_BACK, border]
 	return _style_texture(cle, couches)
 
 # Liseré SEUL du cadre de file, à reposer PAR-DESSUS le portrait : celui-ci
