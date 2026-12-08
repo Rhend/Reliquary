@@ -409,7 +409,8 @@ func _shoot_combat() -> void:
 	ui._rafraichir_tout()
 	await get_tree().create_timer(1.4).timeout   # laisser les flottants passer
 	await _capture("res://tests/_shot_ctb_tour_joueur.png")
-	ui._btn_attaquer.pressed.emit()   # 3 ennemis vivants → rangée de cibles
+	ui._btn_attaquer.pressed.emit()   # sous-menu « Attaquer »
+	ui._liste.selectionner(0)         # attaque de base → 3 ennemis vivants : ciblage
 	await get_tree().create_timer(0.2).timeout
 	await _capture("res://tests/_shot_ctb_cibles.png")
 	# Attaque validée → capture PENDANT la tenue du zoom de bataille (recette
@@ -430,7 +431,8 @@ func _shoot_combat() -> void:
 	var ui2 := CombatCtbUi.new(m2, false)
 	_vp.add_child(ui2)
 	await get_tree().create_timer(1.8).timeout   # intro passée → tour joueur
-	ui2._btn_attaquer.pressed.emit()             # 1 seul ennemi → coup direct
+	ui2._btn_attaquer.pressed.emit()             # sous-menu « Attaquer »
+	ui2._liste.selectionner(0)                   # 1 seul ennemi → coup direct
 	await get_tree().create_timer(1.4).timeout   # fondu d'issue terminé
 	await _capture("res://tests/_shot_ctb_issue.png")
 
